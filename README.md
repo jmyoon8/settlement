@@ -81,19 +81,59 @@ Claude Code에서 구현과 감사를 서로 다른 에이전트에 맡겼습니
 
 ## 로컬에서 실행하기
 
-예시 데이터와 체험 계정이 포함되어 있습니다. Docker가 있으면 데이터베이스까지 한 번에 띄웁니다.
+예시 데이터와 체험 계정이 포함되어 있습니다. 아래 두 방법 중 하나를 선택하세요.
+
+### Docker로 실행하기
+
+Docker Compose가 있으면 아래 명령으로 앱과 PostgreSQL을 함께 실행합니다. 별도로 `.env.local`을 만들 필요가 없습니다. 실행 후 [로그인 화면](http://localhost:3000/login)을 엽니다.
 
 ```bash
 docker compose up --build
 ```
 
-직접 띄우려면 Node.js 24 이상과 PostgreSQL이 필요합니다. [데이터베이스와 환경 변수](문서/README.md#실행)를 준비한 뒤 실행합니다.
+### Node.js로 직접 실행하기
+
+Node.js 24 이상과 PostgreSQL(18에서 검증)을 설치하고 PostgreSQL 서버를 시작합니다. 아래 예시는 로컬 기본 포트 `5432`를 사용합니다.
+
+**1. 데이터베이스 만들기**
+PostgreSQL 관리자 계정으로 `psql`에 접속해 아래 SQL을 처음 한 번 실행합니다. `change-me`는 직접 정한 비밀번호로 바꾸세요. 자동 테스트를 실행할 때만 마지막 줄의 별도 DB가 필요합니다.
+
+```sql
+CREATE ROLE settlement_app LOGIN PASSWORD 'change-me';
+CREATE DATABASE settlement OWNER settlement_app ENCODING 'UTF8' TEMPLATE template0;
+CREATE DATABASE settlement_test OWNER settlement_app ENCODING 'UTF8' TEMPLATE template0;
+```
+
+**2. 환경 변수 설정하기**
+프로젝트 루트에 `.env.local`이 없으면 [`.env.example`](.env.example)을 복사합니다. PowerShell에서는 `Copy-Item .env.example .env.local`, macOS와 Linux에서는 `cp .env.example .env.local`을 실행합니다.
+
+```dotenv
+DATABASE_URL=postgresql://settlement_app:change-me@127.0.0.1:5432/settlement
+TEST_DATABASE_URL=postgresql://settlement_app:change-me@127.0.0.1:5432/settlement_test
+JWT_SECRET=
+```
+
+- `DATABASE_URL`은 앱과 DB 초기화에 필요합니다. 위에서 정한 비밀번호로 `change-me`를 바꾸세요. 비밀번호에 `@`, `/` 같은 문자가 포함되면 연결 주소에서 해당 문자를 URL 인코딩합니다.
+- `TEST_DATABASE_URL`은 테스트용입니다. 같은 방식으로 비밀번호를 바꾸고 앱과 다른 DB를 지정하세요.
+- `JWT_SECRET`은 서버가 로그인 토큰(JWT)을 발급하고 검증할 때 쓰는 비밀키입니다. 외부 서비스 가입이나 키 발급은 필요 없습니다. 로컬에서는 비워 둬도 로그인할 수 있습니다. 이 경우 서버가 키를 자동 생성하므로 서버를 재시작할 때 다시 로그인해야 합니다. 고정하려면 아래 명령의 출력값을 `JWT_SECRET=` 뒤에 붙여 넣으세요. 키는 32바이트 이상이어야 합니다.
+
+```bash
+node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
+```
+
+실제 비밀번호와 키는 Git에서 제외되는 `.env.local`에만 저장하세요.
+
+**3. 설치 및 실행**
 
 ```bash
 npm ci
 npm run db:setup   # 테이블을 만들고 예시 데이터를 넣습니다
 npm run dev
 ```
+
+이후에는 PostgreSQL이 실행 중이면 `npm run dev`만 실행하면 됩니다. DB 구조가 바뀌면 `npm run db:setup`을 다시 실행하세요. 기존 데이터가 있으면 예시 데이터를 다시 넣지 않습니다.
+
+### 실행 후 확인하기
 
 1. [로그인 화면](http://localhost:3000)에서 대표 계정을 선택하고 2026년 11월 정산 내역을 엽니다.
 2. [딜러 1의 지급 기준 미충족 내역](http://localhost:3000/owner/2026-11?dealer=d-01&met=no)에서 다온약품과 한빛제약 두 건의 계산 근거를 확인합니다.
