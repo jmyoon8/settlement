@@ -196,6 +196,6 @@ test('표: 딜러의 이름은 그 딜러의 줄 수만큼 이어진다', async 
     return { pharmas, dealers, prescriptions: pairs.map(([d, p], i) => rx(`r${i}`, `d-x${d}`, `p-${p}`, '하늘의원', 1000)), confirmed: {} };
   };
   const data = JSON.parse((await getSettlement({ month: MONTH, headers: as('owner') }, many)).body) as Settlement;
-  render(<SettlementTable columns={data.columns} rows={data.rows} totals={data.totals} focus={data.focus} showDealer found={false} sort={[]} onSort={() => {}} onDetail={() => {}} onTotal={() => {}} />);
+  render(<SettlementTable widthKey="columns" columns={data.columns} rows={data.rows} totals={data.totals} focus={data.focus} showDealer found={false} sort={[]} onSort={() => {}} onDetail={() => {}} onTotal={() => {}} />);
   expect(screen.getAllByRole<HTMLTableCellElement>('rowheader').map((th) => [th.textContent, th.rowSpan])).toEqual([['김하나', 3], ['이두리', 2]]);
 });

@@ -20,6 +20,7 @@ import { SettlementTable } from '@/components/settlement/settlement-table';
 import { useDownload } from '@/components/settlement/use-download';
 import { card, main, toolbarButton } from '@/components/styles';
 import { Skeleton } from '@/components/ui/skeleton';
+import { widthKey } from '@/lib/column-width';
 import { NO_FILTER, readList, writeList, type Filter, type List } from '@/lib/list-query';
 import { dealerLabel, type Role, type View } from '@/lib/routes';
 import { filterQuery, type Row } from '@/lib/settlement-api';
@@ -161,7 +162,7 @@ function SettlementList({ view, search }: { view: View; search: string }) {
         ) : (
           <>
             <div className="hidden border-t fits-table:block">
-              <SettlementTable {...table} totals={data.totals} sort={sort} onSort={(next) => move({ sort: next }, 'replaceState')} onTotal={() => setDetail('total')} />
+              <SettlementTable {...table} widthKey={widthKey('settlement', view)} totals={data.totals} sort={sort} onSort={(next) => move({ sort: next }, 'replaceState')} onTotal={() => setDetail('total')} />
             </div>
             <div className="sm:overflow-hidden sm:rounded-b-xl fits-table:hidden">
               <SettlementCards {...table} sort={sort} />

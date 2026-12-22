@@ -77,6 +77,10 @@ export const COPY = {
   sort: { label: '정렬', note: '누른 차례대로 정렬합니다', name: (c: string) => `${c} 가나다순`, nameDesc: (c: string) => `${c} 가나다 역순`, high: (c: string) => `${c} 높은 순`, low: (c: string) => `${c} 낮은 순` },
   filter: { title: '필터', dealer: '딜러', pharma: '제약사', met: '지급 기준', reset: '초기화', apply: '적용', on: '적용한 조건' },
   pager: { label: '목록 위치 이동', prev: '이전 위치', next: '다음 위치', page: (n: number) => `${n}페이지`, range: (from: number, to: number) => `${from}–${to}번째` },
+  columns: {
+    label: '칸 너비 조절', name: (c: string) => `${c} 칸 너비`, reset: '기본 너비', resetHint: '모든 칸을 기본 너비로 되돌립니다',
+    hint: '좌우로 끌면 칸 너비가 바뀝니다. 두 번 누르면 기본 너비로 돌아갑니다.',
+  },
   detail: '상세 보기',
   basis: '계산 근거',
   totalBasis: '합계 근거',

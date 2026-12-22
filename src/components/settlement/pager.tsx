@@ -1,5 +1,7 @@
 import { ChevronDownIcon, ChevronUpIcon } from 'lucide-react';
+import type { RefObject } from 'react';
 import { COPY } from '@/components/copy';
+import { usePages } from '@/components/settlement/use-pages';
 import { cn } from '@/lib/utils';
 
 /** 한 번에 보이는 번호의 수. 표가 가장 낮을 때(24rem)도 화살표 둘과 함께 들어간다 */
@@ -12,6 +14,12 @@ function shown(page: number, last: number): (number | null)[] {
   if (page < 4) return [...run(0, 4), null, last];
   if (page > last - 4) return [0, null, ...run(last - 4, last)];
   return [0, null, ...run(page - 1, page + 1), null, last];
+}
+
+/** 지금 번호는 표가 아니라 여기에 둔다. 표에 두면 스크롤로 번호가 바뀔 때마다 모든 줄이 다시 그려진다 */
+export function ListPager({ box, count }: { box: RefObject<HTMLDivElement | null>; count: number }) {
+  const { page, size, last, goTo } = usePages(box, count);
+  return last > 0 && <Pager page={page} size={size} total={count} onPage={goTo} />;
 }
 
 /** 표 바깥 왼쪽 여백의 세로 번호(여백은 styles.ts 의 main 과 app-header.tsx 가 함께 정한다). 목록은 하나로 이어져 있고, 번호는 그 안의 위치로 데려간다. size 는 번호 하나가 가리키는 줄 수다 */
