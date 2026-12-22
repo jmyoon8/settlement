@@ -12,7 +12,7 @@ import { ENTRY_PAGE, PRESCRIBER } from '@/components/prescription/copy';
 import { headerButton } from '@/components/styles';
 import { viewerOf } from '@/lib/api';
 import { logout as requestLogout, myName } from '@/lib/session-api';
-import { dealerLabel, hrefOf, parsePath } from '@/lib/routes';
+import { dealerLabel, hrefOf, parsePlace } from '@/lib/routes';
 import { toggleTextSize } from '@/lib/text-size';
 import { cn } from '@/lib/utils';
 
@@ -58,7 +58,7 @@ const TextSizeButton = () => (
 /** 상단 네비게이션과 제목. 로그인한 사람의 화면만 있다. layout 에 있어 주소가 바뀌어도 다시 그려지지 않는다 */
 export function AppHeader() {
   // 남의 주소는 proxy 가 내 주소로 돌려보내므로 주소의 역할이 곧 로그인한 역할이다
-  const view = parsePath(usePathname().split('/').filter(Boolean));
+  const view = parsePlace(usePathname().split('/').filter(Boolean));
   // 로그아웃한 뒤 「뒤로 가기」를 누르면 브라우저가 예전 화면을 통째로 되살릴 수 있다. 그때는 새로 받아 로그인부터 확인한다
   useEffect(() => {
     const onShow = (event: PageTransitionEvent) => event.persisted && window.location.reload();
@@ -80,12 +80,13 @@ export function AppHeader() {
           </Link>
           {/* 좁은 화면에서는 둘째 줄로 내려간다 */}
           {!entry && <nav aria-label="메뉴" className="order-last -mx-4 flex h-11 w-screen border-t border-header-foreground/15 sm:order-none sm:mx-0 sm:ml-8 sm:h-full sm:w-auto sm:border-t-0">
-            {(['dashboard', 'list'] as const).map((tab) => {
+            {(['dashboard', 'list', 'dealers'] as const).map((tab) => {
+              if (tab === 'dealers' && self) return null;
               const active = tab === (view.tab ?? 'list');
               return (
                 <Link
                   key={tab}
-                  href={hrefOf({ role: view.role, dealerId: view.dealerId, month: view.month, ...(tab === 'dashboard' ? { tab } : {}) })}
+                  href={hrefOf({ role: view.role, dealerId: view.dealerId, month: view.month, ...(tab !== 'list' ? { tab } : {}) })}
                   aria-current={active ? 'page' : undefined}
                   className={cn(
                     'flex h-full flex-1 items-center justify-center border-b-3 px-3 pt-0.5 text-body-sm whitespace-nowrap transition-colors duration-150 sm:flex-none',

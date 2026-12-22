@@ -135,6 +135,7 @@ const contentOf = ({ dealerId, pharmaId, hospital, amount }: Draft) => JSON.stri
 
 /**
  * 처방 여러 건을 한 번 잠그고 한 번 읽어 넣는다. 이미 틀린 줄(AppError)은 그대로 돌려준다. 넣은 요청이 또 오면 앞에 넣은 것을 돌려준다.
+ * 확정한 달이어도 그 달에 이미 들어간 줄은 들어갔다고 답한다. 답이 끊긴 사이에 확정됐을 수 있다. 나머지 줄은 줄마다 거절하고, 들어간 줄이 하나도 없으면 전체를 거절한다.
  * 틀린 줄이 있어도 맞는 줄은 저장한다. 모두 되돌리면, 틀린 줄을 하나 섞어 저장 없이 거래하는 짝을 모두 알아낼 수 있다.
  */
 export function addPrescriptions(month: string, items: (New | AppError)[], pool = appPool()): Promise<(Added | AppError)[]> {
@@ -143,13 +144,13 @@ export function addPrescriptions(month: string, items: (New | AppError)[], pool 
     const { rows } = await client.query<Entry & { month: string; requestId: string }>(`SELECT month, request_id AS "requestId", ${COLUMNS} FROM prescriptions WHERE request_id = ANY ($1::uuid[])`, [items.flatMap((item) => (item instanceof AppError ? [] : [item.requestId]))]);
     const known = new Map(rows.map(({ requestId, ...saved }) => [requestId, saved]));
     const data = await readMonth(client, month);
-    // 확정한 달이어도 확정 전에 모두 들어간 요청이면 들어갔다고 답한다. 답이 끊긴 사이에 확정됐을 수 있다
     const again = items.every((item) => !(item instanceof AppError) && known.has(item.requestId));
-    const check = again ? undefined : entryCheck(data, month);
+    const closed = !!data.confirmed[month] && rows.some((row) => row.month === month);
+    const check = again || closed ? undefined : entryCheck(data, month);
     const fresh: (New & { id: string; month: string })[] = [];
     const saved = items.map((item) =>
       attempt((): Entry => {
-        if (item instanceof AppError) throw item;
+        if (item instanceof AppError) throw closed ? new AppError('month_confirmed') : item;
         const { requestId, ...draft } = item;
         const old = known.get(requestId);
         if (old) {
@@ -157,6 +158,7 @@ export function addPrescriptions(month: string, items: (New | AppError)[], pool 
           if (savedMonth !== month || (Object.keys(draft) as (keyof Draft)[]).some((key) => entry[key] !== draft[key])) throw new AppError('prescription_duplicate');
           return entry;
         }
+        if (closed) throw new AppError('month_confirmed');
         const id = randomUUID();
         check?.({ ...draft, id, month });
         fresh.push({ ...item, id, month });

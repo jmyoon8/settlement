@@ -13,6 +13,14 @@ async function login(page: Page, id: string, password: string) {
   await page.waitForURL(/\/dashboard\//);
 }
 const main = (page: Page) => page.locator('main:visible');
+test('딜러 목록에서 월별 추이를 열고 돌아온다', async ({ page }) => {
+  await login(page, 'owner', 'owner1234');
+  await page.getByRole('link', { name: '딜러', exact: true }).click();
+  await main(page).locator('tbody a').first().click();
+  await expect(main(page)).toContainText('최대 6개월');
+  await main(page).getByText('딜러 목록', { exact: false }).click();
+  await expect(main(page)).toContainText('딜러별 정산');
+});
 const ready = async (page: Page) => {
   await expect(main(page)).toHaveAttribute('aria-busy', 'false');
 };
@@ -26,7 +34,7 @@ const title = (page: Page) => page.locator('main:visible h2').first();
 test.describe('1. 권한별 화면', () => {
   for (const [id, password, home, seen, hidden] of [
     ['owner', 'owner1234', '/owner', Object.values(OWNER), []],
-    ['accountant', 'accountant1234', '/accountant', [OWNER.received, OWNER.payout], [OWNER.prescription, OWNER.margin, '회사 수익', '딜러 수수료율']],
+    ['accountant', 'accountant1234', '/accountant', [OWNER.received, OWNER.payout], [OWNER.margin, '회사 수익']],
     ['viewer', 'viewer1234', '/viewer', [OWNER.payout], [OWNER.prescription, OWNER.received, OWNER.margin, '회사 수익', '받은 수수료', '처방 금액', '수수료율', '서울연세내과']],
     ['dealer2', 'dealer2234', '/dealer', ['1,236,192'], [...Object.values(OWNER), '회사 수익', '받은 수수료', '제약사 수수료율']],
   ] as const)
@@ -38,6 +46,7 @@ test.describe('1. 권한별 화면', () => {
         await expect(page.getByRole('heading', { level: 1 })).toHaveText(tab);
         await ready(page);
         expect(new URL(page.url()).pathname.startsWith(home)).toBe(true);
+        if (id === 'accountant' && tab === '정산 내역') await expect(main(page)).toContainText(OWNER.prescription);
         for (const value of seen) await expect(main(page)).toContainText(value);
         const html = await page.content();
         for (const value of hidden) expect(html).not.toContain(value);

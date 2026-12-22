@@ -7,7 +7,8 @@ import { dayText } from '@/views/format';
 // 문체: 제목·이름표·버튼은 명사로 끝내고, 문장은 「합니다」체로 쓴다. 정산을 처음 보는 사람도 아는 낱말만 쓴다(당월·절사·수령액 같은 말 대신 해당 월·버립니다·받을 금액).
 
 /** 탭마다 제목은 하나, 설명은 역할마다 이 화면에서 확인할 것 하나. 대시보드는 「얼마」, 정산 내역은 「근거」 */
-export const PAGE: Record<'dashboard' | 'list', { title: string; desc: Record<Role, string> }> = {
+export const PAGE: Record<'dashboard' | 'list' | 'dealers', { title: string; desc: Record<Role, string> }> = {
+  dealers: { title: '딜러', desc: { owner: '딜러별 정산과 계약을 확인합니다.', accountant: '딜러별 정산을 확인합니다.', viewer: '딜러별 지급 내역을 확인합니다.', dealer: '' } },
   dashboard: {
     title: '대시보드',
     desc: {

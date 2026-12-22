@@ -57,3 +57,15 @@ test('액세스 토큰이 끝났어도 리프레시 토큰이 살아 있으면 �
   assert.equal(await open('/dealer/d-02/2026-10', undefined, await cookieOf('dealer2', 'refresh', ago(7))), '/login');
   assert.equal(await open('/dealer/d-02/2026-10', undefined, await cookieOf('dealer2', 'access', ago(1))), '/login');
 });
+
+test('딜러 탭: 회사 역할은 자기 역할의 같은 화면이 열리고, 딜러와 처방 담당은 자기 화면으로 간다', async () => {
+  for (const path of ['/owner/dealers/2026-11', '/owner/dealers/d-02/2026-11']) {
+    assert.equal(await open(path), '/login', path);
+    assert.equal(await open(path, 'owner'), null, path);
+    // 건네받은 링크로 오면 보던 딜러를 지킨다. 무엇이 보일지는 API 가 정한다
+    assert.equal(await open(path, 'viewer'), path.replace('owner', 'viewer'), path);
+    assert.equal(await open(path, 'dealer3'), '/dealer/d-03/2026-11', path);
+    assert.equal(await open(path, 'prescriber'), '/prescriber/2026-11', path);
+  }
+  for (const path of ['/owner/dealers', '/owner/dealers/d-02']) assert.equal(await open(path, 'owner'), '/api/home', path);
+});

@@ -8,6 +8,7 @@ const ALLOWED = {
   readMe: [...ROLES, 'prescriber'],
   readMonths: [...ROLES, 'prescriber'],
   readSettlement: ROLES,
+  readDealers: ['owner', 'accountant', 'viewer'],
   confirmMonth: ['owner'],
   readPrescriptions: ['prescriber', 'owner'],
   writePrescriptions: ['prescriber'],
@@ -78,17 +79,6 @@ export function project(settlement: Settlement, viewer: Viewer): SettlementView 
   const allowed = visibleFields(viewer.role).filter((f) => !SOMETIMES.includes(f) || mine.some((r) => r[f] !== undefined));
   const fields = allowed.filter((f) => !BASIS_ONLY.includes(f));
   const rows = mine.map((row) => pick(row, allowed));
-  const totals: Partial<Record<MoneyField, number>> = {};
-  for (const field of MONEY_FIELDS) {
-    if (!fields.includes(field)) continue;
-    totals[field] = rows.reduce((sum, r) => {
-      const value = r[field];
-      // 확정 사본이 상해 금액이 빠졌으면 0원으로 세지 않고 멈춘다
-      if (value === undefined || !Number.isSafeInteger(value)) throw new AppError('data_invalid', `${settlement.month} ${field}`);
-      if (!Number.isSafeInteger(sum + value)) throw new AppError('data_invalid', `${settlement.month} ${field} sum`);
-      return sum + value;
-    }, 0);
-  }
   return {
     month: settlement.month,
     status: settlement.status,
@@ -96,12 +86,31 @@ export function project(settlement: Settlement, viewer: Viewer): SettlementView 
     role: viewer.role,
     fields,
     rows,
-    totals,
+    totals: totalsOf(rows, fields, settlement.month),
   };
 }
 
+/** 가린 줄의 돈 칸을 더한다. 볼 수 있는 칸(fields)만 더한다 */
+export function totalsOf(rows: readonly VisibleRow[], fields: readonly Field[], month: string): SettlementView['totals'] {
+  const totals: SettlementView['totals'] = {};
+  for (const field of MONEY_FIELDS) {
+    if (!fields.includes(field)) continue;
+    totals[field] = rows.reduce((sum, r) => {
+      const value = r[field];
+      // 확정 사본이 상해 금액이 빠졌으면 0원으로 세지 않고 멈춘다
+      if (value === undefined || !Number.isSafeInteger(value)) throw new AppError('data_invalid', `${month} ${field}`);
+      if (!Number.isSafeInteger(sum + value)) throw new AppError('data_invalid', `${month} ${field} sum`);
+      return sum + value;
+    }, 0);
+  }
+  return totals;
+}
+
+/** 정산 줄이 아닌 곳에서 온 같은 칸(명단의 이름, 계약한 율)도 같은 표로 가린다 */
+export const projectPart = (part: Partial<SettlementRow>, role: Role): VisibleRow => pick(part, visibleFields(role).filter((f) => f in part));
+
 /** 허용한 칸만 새 객체에 옮긴다 — 원본에 표 밖의 칸이 있어도 따라오지 않는다 */
-function pick(row: SettlementRow, fields: readonly Field[]): VisibleRow {
+function pick(row: Partial<SettlementRow>, fields: readonly Field[]): VisibleRow {
   const out: Record<string, unknown> = {};
   for (const field of fields) {
     const value = row[field];

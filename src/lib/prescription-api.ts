@@ -34,7 +34,8 @@ export const addPrescription = async (view: EntryView, input: PrescriptionInput,
 
 /**
  * 처방 여러 줄을 한 번에 넣는다(1~500줄). 맞는 줄은 저장되고 틀린 줄은 그 줄의 오류로 온다. 답은 보낸 차례다.
- * 답이 끊겼으면 같은 것을 그대로 다시 보낸다. 이미 들어간 줄은 앞의 답이 다시 온다. 달이 확정되었거나 요청 전체가 틀렸으면 ApiError 를 던진다.
+ * 답이 끊겼으면 같은 것을 그대로 다시 보낸다. 이미 들어간 줄은 앞의 답이 다시 온다.
+ * 달이 확정되었거나 요청 전체가 틀렸으면 ApiError 를 던진다. 다만 확정 전에 들어간 줄이 있으면 던지지 않고, 들어가지 못한 줄마다 month_confirmed 로 답한다.
  */
 export const addPrescriptions = async (view: EntryView, items: BulkItem[]) =>
   (await request<{ results: BulkResult[] }>(`${urlOf(view.month)}/bulk`, view, { method: 'post', data: { items: items.map((item) => ({ ...inputOf(item), requestId: item.requestId })) } })).results;

@@ -11,7 +11,7 @@ import { GET as LIST, POST } from '../src/app/api/prescriptions/[month]/route.ts
 import { GET as ME, POST as LOGIN } from '../src/app/api/session/route.ts';
 import { POST as CONFIRM } from '../src/app/api/settlements/[month]/confirm/route.ts';
 import { GET as SETTLEMENT } from '../src/app/api/settlements/[month]/route.ts';
-import { ERRORS, type ErrorCode } from '../src/domain/errors.ts';
+import { AppError, ERRORS, type ErrorCode } from '../src/domain/errors.ts';
 import { ACCOUNTS } from '../src/lib/accounts.ts';
 import { appPool, transaction, WRITE } from '../src/server/db.ts';
 import { addPrescriptions, savePrescription } from '../src/server/prescriptions.ts';
@@ -333,6 +333,32 @@ test('여러 줄: 달이나 요청 전체가 틀리면 오류 하나로 거절�
   await refused(await bulk('prescriber', null, DEC, { raw: sized(512 * 1024 + 1), headers: { 'content-length': '10' } }), 'body_too_large');
   assert.equal(await count(), 0);
   assert.equal((await bulk('prescriber', null, DEC, { raw: sized(512 * 1024) })).status, 200);
+});
+
+test('여러 줄: 일부만 저장된 요청을 확정한 뒤 다시 보내면, 저장된 줄은 앞의 답을 주고 나머지는 줄마다 확정한 달이라고 답한다', async (t) => {
+  const { pool, drop } = await openDb(smallData());
+  t.after(drop);
+  const item = (over: object = {}) => ({ dealerId: 'd-x1', pharmaId: 'p-a', hospital: '새길의원', amount: 1, verified: true, requestId: randomUUID(), ...over });
+  const [one, noDealer, two] = [item(), item({ dealerId: 'd-99' }), item({ amount: 2 })];
+  const items = [one, noDealer, two, new AppError('amount_invalid')];
+  const codes = (all: Awaited<ReturnType<typeof addPrescriptions>>) => all.map((r) => (r instanceof AppError ? r.code : r.prescription.amount));
+  const first = await addPrescriptions(MONTH, items, pool);
+  assert.deepEqual(codes(first), [1, 'dealer_invalid', 2, 'amount_invalid']);
+  await confirm(MONTH, new Date(), pool);
+  const all = async () => (await pool.query('SELECT * FROM prescriptions WHERE month = $1 ORDER BY id', [MONTH])).rows;
+  const before = await all();
+
+  const again = await addPrescriptions(MONTH, items, pool);
+  assert.deepEqual(codes(again), [1, 'month_confirmed', 2, 'month_confirmed']);
+  assert.deepEqual([(again[0] as { prescription: object }).prescription, (again[2] as { prescription: object }).prescription], [(first[0] as { prescription: object }).prescription, (first[2] as { prescription: object }).prescription]);
+  // 새 줄은 짝이 맞든 틀리든 답이 같다. 저장된 줄도 내용을 바꿔 보내면 앞의 답을 주지 않는다
+  assert.deepEqual(codes(await addPrescriptions(MONTH, [one, item(), item({ pharmaId: 'p-9' }), { ...two, amount: 3 }], pool)), [1, 'month_confirmed', 'month_confirmed', 'prescription_duplicate']);
+  // 이 달에 저장된 줄이 하나도 없으면 전체를 거절한다. 다른 달에 저장된 줄은 세지 않는다
+  await assert.rejects(addPrescriptions(MONTH, [noDealer, new AppError('amount_invalid')], pool), { code: 'month_confirmed' });
+  const other = item();
+  await addPrescriptions('2026-09', [other], pool);
+  await assert.rejects(addPrescriptions(MONTH, [other, item()], pool), { code: 'month_confirmed' });
+  assert.deepEqual(await all(), before);
 });
 
 test('여러 줄: 500줄이 한 번에 들어가고, DB 를 오가는 횟수는 줄 수와 상관없다', async (t) => {

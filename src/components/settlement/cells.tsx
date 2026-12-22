@@ -18,7 +18,7 @@ export type ListProps = {
   onDetail: (row: Row) => void;
 };
 
-export const NUMERIC = new Set(['prescriptionAmount', 'received', 'payout', 'companyMargin', 'receivedRateBp', 'dealerRateBp']);
+export const NUMERIC = new Set(['excludedAmount', 'prescriptionAmount', 'received', 'payout', 'companyMargin', 'receivedRateBp', 'dealerRateBp']);
 /** 표의 맞춤은 여기서만 정한다(사용자가 정함). 짧은 자료는 가운데, 길이가 제각각이고 「…」로 줄이는 거래처만 왼쪽이다. 머리글은 모두 가운데다 */
 export const alignOf = (key: string) => (key === 'hospitals' ? 'text-left' : 'text-center');
 export const cellOf = (key: string, row: Row) => cellText(key as Parameters<typeof cellText>[0], row[key]);

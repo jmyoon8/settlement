@@ -15,18 +15,36 @@ const loaded = new WeakMap<Pool, Kept>();
  * 정산 한 달에 드는 자료. 한 시점의 것만 읽고, 자료의 판(data_version)이 그대로면 앞에 읽은 것을 쓴다.
  * 여러 요청이 함께 쓰므로 얼려 둔다. 확정하거나 자료를 바꾸면 판이 달라져 다음 요청부터 보인다.
  */
-export function loadMonth(month: string, pool = appPool()): Promise<Dataset> {
-  return transaction(pool, SNAPSHOT, async (client) => {
-    const version = await versionOf(client, 'SELECT version FROM data_version');
-    let kept = loaded.get(pool);
-    if (kept?.version !== version) loaded.set(pool, (kept = { version, months: new Map() }));
-    const known = kept.months.get(month);
-    if (known) return known;
+export const loadMonth = (month: string, pool = appPool()): Promise<Dataset> => transaction(pool, SNAPSHOT, async (client) => (await reader(client, pool))(month));
+
+/** 보는 달의 자료(data)와, 그 달까지 자료가 있는 최근 달들(이른 달이 먼저) */
+export type Recent = { data: Dataset; recent: { month: string; data: Dataset }[] };
+
+/** 추이에 드는 자료. 달마다 따로 읽으면 그 사이의 확정이나 수정이 섞이므로 모두 한 시점에서 읽는다 */
+export const loadRecent = (month: string, count = 6, pool = appPool()): Promise<Recent> =>
+  transaction(pool, SNAPSHOT, async (client) => {
+    const read = await reader(client, pool);
+    const { rows } = await client.query<{ month: string }>('SELECT month FROM (SELECT month FROM prescriptions UNION SELECT month FROM confirmed_settlements) m WHERE month <= $1 ORDER BY month DESC LIMIT $2', [month, count]);
+    const recent: Recent['recent'] = [];
+    for (const row of rows.reverse()) recent.push({ month: row.month, data: await read(row.month) });
+    const last = recent.at(-1);
+    return { data: last?.month === month ? last.data : await read(month), recent };
+  });
+
+/** 이 시점의 달을 읽는 함수. 자료의 판은 한 번만 본다 */
+async function reader(client: PoolClient, pool: Pool) {
+  const version = await versionOf(client, 'SELECT version FROM data_version');
+  const known = loaded.get(pool);
+  const kept = known?.version === version ? known : { version, months: new Map<string, Dataset>() };
+  loaded.set(pool, kept);
+  return async (month: string): Promise<Dataset> => {
+    const before = kept.months.get(month);
+    if (before) return before;
     const data = deepFreeze(await readMonth(client, month));
     // 빈 달은 기억하지 않는다. 없는 달을 계속 물어도 메모리가 늘지 않는다
     if (data.prescriptions.length || data.confirmed[month]) kept.months.set(month, data);
     return data;
-  });
+  };
 }
 
 const settled = new WeakMap<Dataset, Map<string, Settlement>>();

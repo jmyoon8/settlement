@@ -70,7 +70,7 @@ type FormProps = Omit<Props, 'data' | 'open' | 'onClose'> & { data: Prescription
 /** 창을 열 때마다 새로 만들어진다 */
 function BulkForm({ view, data, onDirty, onDone, onSaved, onReload, onConfirmed }: FormProps) {
   // 저장한 뒤 목록이 새로 와도 줄을 다시 읽지 않는다
-  const [{ dealers, pharmas }] = useState(data);
+  const [{ dealers, pharmas, prescriptions }] = useState(data);
   const [text, setText] = useState('');
   const [result, setResult] = useState<Result | null>(null);
   /** 서버가 거절한 줄과 까닭. 고치지 않은 줄을 또 보내지 않고, 까닭도 계속 보인다 */
@@ -88,7 +88,7 @@ function BulkForm({ view, data, onDirty, onDone, onSaved, onReload, onConfirmed 
   const { good, wrong } = useMemo(() => {
     const good: Good[] = [];
     const wrong: Wrong[] = [];
-    for (const line of pasteRows(text, { dealers, pharmas })) {
+    for (const line of pasteRows(text, { dealers, pharmas, prescriptions })) {
       if ('code' in line) {
         wrong.push({ ...line, message: BULK.wrong[line.code] });
         continue;
@@ -98,7 +98,7 @@ function BulkForm({ view, data, onDirty, onDone, onSaved, onReload, onConfirmed 
       else good.push(line);
     }
     return { good, wrong };
-  }, [text, dealers, pharmas, refused]);
+  }, [text, dealers, pharmas, prescriptions, refused]);
 
   const lineOf = useMemo(() => {
     const names = new Map([...dealers, ...pharmas].map(({ id, name }) => [id, name]));
@@ -250,7 +250,7 @@ function BulkForm({ view, data, onDirty, onDone, onSaved, onReload, onConfirmed 
           />
         </div>
         {preview.wrong.length > 0 && <LineList title={BULK.bad(preview.wrong.length)} lines={preview.wrong} />}
-        {preview.good.length > 0 && <LineList title={BULK.good(preview.good.length)} lines={preview.good} />}
+        {good.filter(line => line.similar).map(line => <p key={line.row} role='note'>{line.row}행의 거래처와 비슷한 이름 «{line.similar}»이 있습니다. 이름이 다르면 최소 정산 금액을 따로 계산합니다.</p>)}{preview.good.length > 0 && <LineList title={BULK.good(preview.good.length)} lines={preview.good} />}
       </div>
       <div className="flex flex-col gap-3 border-t p-4 sm:px-6">
         {notice && (

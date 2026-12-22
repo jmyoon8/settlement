@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { ACCOUNTS, homeOf } from '../src/lib/accounts.ts';
-import { hrefOf, lacksMonth, parsePath } from '../src/lib/routes.ts';
+import { hrefOf, lacksMonth, parseDealers, parsePath, parsePlace, pathAfterLogin } from '../src/lib/routes.ts';
 
 const at = (path: string) => {
   const view = parsePath(path.split('/').filter(Boolean));
@@ -46,4 +46,27 @@ test('화면 주소: 빠진 딜러는 기본값으로 채운다. 달이 빠진 �
 test('화면 주소: 모르는 역할과 모양이 틀린 달·딜러는 없는 주소다', () => {
   for (const path of ['', '/nobody/2026-11', '/owner/2026-13', '/owner/2026-00', '/owner/abc', '/owner/2026-11/x', '/dealer/d-1/2026-11', '/dealer/d-02/2026-11/x', '/constructor'])
     assert.equal(at(path), null, path);
+});
+
+test('딜러 탭의 주소: 회사 역할만 있고, 목록과 한 딜러의 상세로 나뉜다', () => {
+  const read = (path: string) => path.split('/').filter(Boolean);
+  for (const role of ['owner', 'accountant', 'viewer']) {
+    assert.deepEqual(parseDealers(read(`/${role}/dealers/2026-11`)), { role, dealerId: '', month: '2026-11', tab: 'dealers' });
+    assert.deepEqual(parseDealers(read(`/${role}/dealers/d-02/2026-11`)), { role, dealerId: 'd-02', month: '2026-11', tab: 'dealers' });
+    for (const path of [`/${role}/dealers/2026-11`, `/${role}/dealers/d-02/2026-11`]) assert.equal(hrefOf(parsePlace(read(path))!), path);
+    for (const path of [`/${role}/dealers`, `/${role}/dealers/d-02`]) assert.ok(lacksMonth(read(path)), path);
+  }
+  for (const path of ['/dealer/dealers/2026-11', '/dealer/dealers/d-02/2026-11', '/prescriber/dealers/2026-11', '/owner/dealers/2026-13', '/owner/dealers/2026-11/d-02', '/owner/dealers/d-2/2026-11', '/owner/dealers/d-02/2026-11/x', '/dealers/2026-11', '/owner/dealers/dashboard/2026-11']) {
+    assert.equal(parsePlace(read(path)), null, path);
+    assert.ok(!lacksMonth(read(path)), path);
+  }
+  // 있던 주소는 그대로 읽고, 딜러 탭으로 읽지 않는다
+  for (const path of ['/owner/2026-11', '/owner/dashboard/2026-11', '/dealer/d-02/2026-11', '/prescriber/2026-11']) {
+    assert.equal(parseDealers(read(path)), null, path);
+    assert.deepEqual(parsePlace(read(path)), parsePath(read(path)), path);
+  }
+  // 딜러 탭이 없는 역할로 바꾸면 그 역할의 정산 내역이 된다
+  assert.equal(hrefOf({ role: 'dealer', dealerId: 'd-02', month: '2026-11', tab: 'dealers' }), '/dealer/d-02/2026-11');
+  assert.equal(hrefOf({ role: 'prescriber', dealerId: 'd-02', month: '2026-11', tab: 'dealers' }), '/prescriber/2026-11');
+  assert.equal(pathAfterLogin('?to=/owner/dealers/d-02/2026-11'), '/owner/dealers/d-02/2026-11');
 });

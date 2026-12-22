@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>역할별 정산 포트폴리오</title>
+<!-- PDF 의 원본. node docs/portfolio/build.mjs 로 settlement-portfolio.pdf 를 만든다 -->
+<link rel="stylesheet" href="../../src/app/fonts/pretendardvariable-dynamic-subset.css">
+<style>
+  @page { size: A4; margin: 17mm 17mm 16mm; }
+  * { box-sizing: border-box; }
+  html { font-family: "Pretendard Variable", "Malgun Gothic", sans-serif; font-size: 9.6pt; line-height: 1.62; color: #1b2333; word-break: keep-all; overflow-wrap: anywhere; }
+  body { margin: 0; }
+  h1 { font-size: 23pt; line-height: 1.25; margin: 0 0 2mm; letter-spacing: -.02em; }
+  h2 { font-size: 13.5pt; line-height: 1.35; margin: 9mm 0 2.5mm; padding-top: 3mm; border-top: 1.5pt solid #141f3a; break-after: avoid; }
+  h3 { font-size: 10.6pt; margin: 4.5mm 0 1mm; break-after: avoid; }
+  p { margin: 0 0 2mm; }
+  ul, ol { margin: 0 0 2mm; padding-left: 4.6mm; }
+  li { margin-bottom: .8mm; }
+  a { color: #1f4fc4; text-decoration: none; }
+  code { font-family: Consolas, "Malgun Gothic", monospace; font-size: .92em; }
+  .lead { font-size: 11pt; margin-bottom: 4mm; }
+  .facts { display: grid; grid-template-columns: 22mm 1fr; gap: .8mm 4mm; margin: 0 0 5mm; }
+  .facts dt { color: #5b6577; }
+  .facts dd { margin: 0; }
+  table { width: 100%; border-collapse: collapse; margin: 1.5mm 0 3mm; font-size: 8.9pt; line-height: 1.5; break-inside: avoid; }
+  th { font-weight: 600; color: #4a5468; text-align: center; background: #f3f5f9; }
+  th, td { padding: 1.4mm 2mm; border-bottom: .5pt solid #d5dae4; vertical-align: top; }
+  td.c { text-align: center; white-space: nowrap; }
+  td.n { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  figure { margin: 2.5mm 0 4mm; break-inside: avoid; }
+  img { display: block; width: 100%; border: .5pt solid #d5dae4; border-radius: 1.5mm; }
+  figcaption { margin-top: 1.2mm; font-size: 8.5pt; color: #5b6577; }
+  .flow { padding: 2.5mm 3.5mm; background: #f3f5f9; border-radius: 1.5mm; margin: 1.5mm 0 3mm; break-inside: avoid; }
+  .keep { break-inside: avoid; }
+</style>
+</head>
+<body>
+
+<h1>역할별 정산</h1>
+<p class="lead">의약품 판매대행사(CSO)의 월 정산을 계산하고, 보는 사람의 역할에 따라 볼 수 있는 값만 보여 주는 웹 앱입니다.</p>
+
+<dl class="facts">
+  <dt>코드</dt><dd><a href="https://github.com/jmyoon8/settlement">github.com/jmyoon8/settlement</a></dd>
+  <dt>인원</dt><dd>1명. AI 코딩 도구(Claude Code)를 사용했습니다</dd>
+  <dt>기술</dt><dd>TypeScript, React 19, Next.js 16, PostgreSQL 18, Tailwind CSS 4, Playwright, Docker, GitHub Actions</dd>
+  <dt>상태</dt><dd>예시 자료로 동작합니다. 실제 회사에서 쓰인 적은 없고 배포하지 않았습니다. <code>docker compose up --build</code> 로 실행할 수 있습니다</dd>
+</dl>
+
+<h3>만든 배경</h3>
+<p>정산 결과를 역할별로 나눠 보여 주는 요구사항에서 시작했습니다. 약사인 지인과 이야기하면서 제약사와 병원 사이에서 영업을 대행하는 CSO 업계를 알게 되었습니다. 이후 공개된 기사와 서비스 소개를 찾아 기존 프로그램이 어떻게 쓰이는지 정리했고, 거기에 나온 어려움을 보완하는 쪽으로 기능을 넓혔습니다.</p>
+<table>
+  <tr><th style="width:44%">기사에서 확인한 어려움</th><th>이 프로젝트에서 한 것</th></tr>
+  <tr><td>처방 통계를 손으로 정리하고 엑셀로 확인함</td><td>엑셀에서 복사한 여러 줄을 한 번에 등록. 틀린 줄과 이유를 저장하기 전에 표시</td></tr>
+  <tr><td>정산하지 않는 최소 금액이 제약사마다 다르고 도중에 바뀜</td><td>제약사와 시작 달마다 최소 금액을 두고, 제외한 금액과 이유를 계산 근거에 표시</td></tr>
+  <tr><td>수수료가 어떻게 나왔는지 알기 어려움</td><td>한 줄마다 계산 근거를 제공하되, 역할이 볼 수 있는 값만 포함</td></tr>
+</table>
+<p>기존 서비스는 소개 글만 읽었고 직접 써 보지는 못했습니다. 그래서 다른 서비스에 이 기능이 없다고 말할 수는 없습니다. 조사한 출처는 저장소의 <code>docs/market-research.md</code> 에 있습니다.</p>
+
+<figure>
+  <img src="images/owner-list.png" alt="대표가 보는 2026년 11월 정산 내역">
+  <figcaption>대표의 정산 내역. 받은 수수료, 딜러 지급액, 회사 수익을 모두 봅니다. 자료는 모두 지어낸 예시입니다.</figcaption>
+</figure>
+
+<h2>1. 맡은 역할과 구현 범위</h2>
+<p>요구사항 해석, 역할과 공개 범위, 데이터베이스와 로그인 방식, 화면 기준은 제가 정했습니다. 코드의 대부분은 AI가 썼고, 저는 결과를 화면에서 확인하며 고칠 곳을 지시했습니다. 정하지 않은 규칙은 가정으로 문서에 남겼습니다.</p>
+<table>
+  <tr><th style="width:20%">영역</th><th>구현한 것</th></tr>
+  <tr><td>화면</td><td>대시보드, 정산 내역, 딜러, 처방 등록. 검색, 필터, 여러 칸 정렬을 주소에 담아 새로고침과 뒤로 가기에서 유지. 휴대폰의 정산 내역은 카드로 표시</td></tr>
+  <tr><td>서버</td><td>정산, 대시보드, 처방, 확정, 로그인 API. 다섯 역할(대표, 정산 담당, 보기 전용, 딜러, 처방 담당)의 권한 구분</td></tr>
+  <tr><td>데이터베이스</td><td>테이블과 제약 조건, 확정한 달의 변경을 거절하는 트리거, 번호를 붙인 마이그레이션</td></tr>
+  <tr><td>로그인</td><td>JWT 액세스 토큰 1일, 리프레시 토큰 7일. HttpOnly 쿠키에만 저장하고, 갱신할 때마다 리프레시 토큰을 교체</td></tr>
+  <tr><td>실행 환경</td><td>Docker Compose, GitHub Actions 에서 타입 검사, 린트, 단위·화면·브라우저 시험과 컨테이너 실행 확인</td></tr>
+</table>
+<div class="flow">화면 → API → 서버(조회, 권한) → 출력(역할로 가림) → 계산(순수 함수). 화살표는 한 방향이고, 화면이 계산 코드를 직접 가져오면 린트가 막습니다.</div>
+
+<h2>2. 가장 중요했던 결정과 이유</h2>
+<h3>금액은 먼저 한 달 전체로 계산하고, 그 뒤에 좁힙니다</h3>
+<p>딜러가 돈을 받는지는 본인의 처방액이 아니라 회사 전체의 제약사별 합계가 기준액을 넘는지로 정해집니다. 검색한 딜러의 처방만으로 계산하면 같은 거래의 지급액이 검색 조건에 따라 달라집니다. 그래서 전체를 계산한 결과에 검색 조건을 적용하고, 마지막에 역할로 가립니다. 필터를 바꾸면 합계는 바뀌지만 한 줄의 금액은 바뀌지 않습니다.</p>
+
+<h3>숨길 값은 화면이 아니라 서버가 응답에서 뺍니다</h3>
+<p>화면에서만 가리면 개발자 도구로 볼 수 있습니다. 역할별 공개 표를 한 파일에 두고, 허용한 칸만 새 객체로 옮겨 JSON, CSV, 알림을 만듭니다. 새 칸을 더하고 공개 표를 빠뜨리면 컴파일되지 않습니다. 볼 수 없는 칸으로 검색하거나 정렬해 값을 짐작하는 것도 막았습니다.</p>
+<table>
+  <tr><th>11월 예시 자료</th><th>조회 범위</th><th>받은 수수료</th><th>딜러 지급액</th><th>회사 수익</th></tr>
+  <tr><td>대표</td><td class="c">전체 25건</td><td class="n">15,300,173원</td><td class="n">10,398,573원</td><td class="n">4,901,600원</td></tr>
+  <tr><td>정산 담당</td><td class="c">전체 25건</td><td class="n">15,300,173원</td><td class="n">10,398,573원</td><td class="c">없음</td></tr>
+  <tr><td>보기 전용</td><td class="c">전체 25건</td><td class="c">없음</td><td class="n">10,398,573원</td><td class="c">없음</td></tr>
+  <tr><td>딜러 1</td><td class="c">본인 4건</td><td class="c">없음</td><td class="n">1,230,133원</td><td class="c">없음</td></tr>
+</table>
+<p>정산 담당은 두 금액의 차이로 회사 수익을 계산할 수 있습니다. 요구사항이 두 금액을 모두 허용하기 때문이며, 한계로 문서에 적었습니다.</p>
+
+<h3>확정한 달은 데이터베이스가 지킵니다</h3>
+<p>처음에는 자료를 JSON 파일에 두었다가 PostgreSQL로 옮겼습니다. 그 위에서 처방을 넣는 사람과 확정하는 사람을 나눴고, 두 일이 겹치는 경우는 잠금으로 차례를 정합니다. 확정은 한 트랜잭션 안에서 결과의 사본을 저장하고, 이후의 변경은 트리거가 거절합니다. 대표가 화면에서 본 뒤 자료가 바뀌었으면 확정하지 않고 새 금액을 다시 보여 줍니다.</p>
+
+<h2>3. 가장 어려웠던 문제와 해결 과정</h2>
+<h3>시험이 모두 통과하는데 숨긴 값이 나갈 수 있었습니다</h3>
+<ol>
+  <li><b>발견.</b> 응답 본문에 숨긴 값이 없는지 보는 시험을 만들었고 61개가 모두 통과했습니다. 그런데 검토를 맡긴 AI가 코드를 일부러 고쳐 응답 헤더에 정산 전체를 실어도 시험은 그대로 통과했습니다.</li>
+  <li><b>원인.</b> 시험이 본문만 보고 있었습니다. 만든 쪽이 떠올린 경로만 확인한 것입니다.</li>
+  <li><b>해결.</b> 응답 헤더 전체를 정해 둔 값과 비교하고, CSV, 알림, 오류 문장, 계산 근거까지 역할별로 보게 넓혔습니다.</li>
+  <li><b>이후.</b> 시험을 더하면 코드를 일부러 망가뜨려 시험이 실패하는지도 확인합니다. 구현한 AI와 검토하는 AI를 나누고, 검토하는 쪽은 기존 계산 함수를 쓰지 않고 금액을 다시 계산하게 했습니다.</li>
+</ol>
+<h3>검색칸에 한 글자를 칠 때 1초 넘게 멈췄습니다</h3>
+<p>정산 1,000줄을 넣고 재자 한 글자에 1,292~1,656ms가 걸렸습니다. 치는 중인 글자를 목록과 같은 곳에 두어 글자마다 표 전체를 다시 그린 것이 원인이었습니다. 글자를 검색 부품 안으로 옮기고 이름을 고를 때만 목록에 알리게 하자 5~8ms가 되었습니다. 개발 모드에서 잰 값입니다.</p>
+<h3>SQL은 재 보고 바꾸지 않았습니다</h3>
+<p>처방 18만 줄에서 한 달을 읽는 문장을 <code>EXPLAIN (ANALYZE, BUFFERS)</code> 로 쟀습니다. 색인이 없으면 12.8ms, 지금 쓰는 <code>(month)</code> 색인에서는 2.4ms였습니다. 정렬까지 없애려고 <code>(month, id)</code> 를 견줬지만 2.5ms로 나아지지 않아 그대로 두었습니다.</p>
+
+<h2>4. 다시 개발한다면 개선할 부분</h2>
+<ul>
+  <li><b>실무자에게 먼저 확인하겠습니다.</b> 최소 금액을 거래처 전체로 볼지 딜러별로 볼지 같은 규칙을 기사만 보고 가정했습니다. 실제 CSO 담당자의 확인은 받지 못했습니다.</li>
+  <li><b>거래처에 번호를 두겠습니다.</b> 지금은 이름이 글자라서 「하늘의원」과 「하늘 의원」을 다른 곳으로 셉니다. 저장하기 전에 비슷한 이름을 알리지만, 사업자 번호 같은 식별자가 근본적인 방법입니다.</li>
+  <li><b>처음부터 데이터베이스로 시작하겠습니다.</b> JSON 파일로 시작했다가 옮기면서 저장 코드를 다시 썼습니다.</li>
+  <li><b>처방의 삭제와 변경 기록을 만들겠습니다.</b> 지금은 수정만 되고, 누가 무엇을 바꿨는지 남지 않습니다.</li>
+</ul>
+
+<h2>5. 정상 동작을 검증한 방법</h2>
+<p>AI가 쓴 코드는 AI의 설명이 아니라 실행 결과로 확인했습니다.</p>
+<table>
+  <tr><th style="width:27%">방법</th><th>내용과 결과</th></tr>
+  <tr><td>자동 시험</td><td>계산, 권한, API 329개, 화면 부품 117개, 실제 브라우저 11개 통과. 올릴 때마다 GitHub Actions 에서 다시 실행</td></tr>
+  <tr><td>금액 다시 계산</td><td>기존 함수를 쓰지 않은 별도 계산식으로 무작위 자료 6,000벌을 견줘 차이 0건</td></tr>
+  <tr><td>공개 범위</td><td>볼 수 있는 값은 같고 숨긴 값만 다른 자료 4,076쌍을 만들어, 딜러와 보기 전용의 응답이 완전히 같은지 비교</td></tr>
+  <tr><td>시험의 시험</td><td>코드를 일부러 망가뜨려 시험이 실패하는지 확인. 최소 정산 금액은 21가지를 모두 발견</td></tr>
+  <tr><td>직접 확인</td><td>화면을 열어 눌러 보며 잘린 합계, 반복해서 열리는 화면, 어긋난 표 정렬을 찾아 수정</td></tr>
+  <tr><td>접근성과 속도</td><td>로컬 프로덕션 빌드에서 Chromium으로 로그인 화면을 한 번 열었을 때 첫 콘텐츠 표시까지 160ms. 두 입력란 모두 연결된 레이블을 확인했습니다.</td></tr>
+</table>
+<h3>확인하지 못한 것</h3>
+<p>실제 휴대폰과 Safari, Firefox에서는 보지 않았고 화면 읽기 프로그램으로 들어 보지 않았습니다. 많은 사람이 함께 쓰는 상황의 부하도 재지 않았습니다.</p>
+
+</body>
+</html>

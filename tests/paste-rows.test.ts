@@ -74,3 +74,26 @@ test('붙여 넣기: 큰 글자도 곧바로 읽는다', () => {
   assert.equal(read(`"${'""'.repeat(500_000)}`).length, 1);
   assert.ok(performance.now() - started < 3_000);
 });
+
+test('붙여 넣기: 빈칸, 전각, 대소문자만 다른 거래처가 있으면 알린다. 막거나 이름을 바꾸지는 않는다', () => {
+  const saved = (...hospitals: string[]) => ({ ...names, prescriptions: hospitals.map((hospital, i) => ({ id: String(i), version: 1, dealerId: 'd-1', pharmaId: 'p-1', hospital, amount: 1, verified: true })) });
+  const similar = (hospitals: string[], known: Parameters<typeof pasteRows>[1] = names) => pasteRows(hospitals.map((h) => `김민수\t한빛제약\t${h}\t1`).join('\n'), known).map((r) => ('input' in r ? [r.input.hospital, r.similar] : r.code));
+  // 붙여 넣은 줄끼리는 서로를 가리킨다
+  assert.deepEqual(similar(['하늘의원', '하늘 의원', '바다약국']), [['하늘의원', '하늘 의원'], ['하늘 의원', '하늘의원'], ['바다약국', undefined]]);
+  // 이미 있는 처방의 이름이 먼저다
+  assert.deepEqual(similar(['하늘 의원', '하늘  의원', '하늘의원'], saved('바다약국', '하늘의원')), [['하늘 의원', '하늘의원'], ['하늘  의원', '하늘의원'], ['하늘의원', '하늘 의원']]);
+  assert.deepEqual(similar(['abc의원', '바다（본점）'], saved('ＡＢＣ 의원', '바다(본점)')), [['abc의원', 'ＡＢＣ 의원'], ['바다（본점）', '바다(본점)']]);
+  // 같은 이름과 정말 다른 이름은 알리지 않고, 칸도 없다. 한글을 풀어 쓴 것은 계산에서도 같은 이름이다
+  const same = pasteRows('김민수\t한빛제약\t하늘의원\t1\n김민수\t한빛제약\t하늘의원\t2', saved('하늘의원', ' 하늘의원 ', '하늘의원'.normalize('NFD'), '하늘의원2'));
+  assert.deepEqual(same.map((r) => ['input' in r, 'similar' in r]), [[true, false], [true, false]]);
+  // 저장되지 않을 틀린 줄의 이름은 보지 않는다
+  const wrong = pasteRows('없는딜러\t한빛제약\t하늘 의원\t1\n김민수\t한빛제약\t하늘의원\t1', names);
+  assert.deepEqual(wrong.map((r) => ['input' in r, 'similar' in r]), [[false, false], [true, false]]);
+});
+
+test('붙여 넣기: 비슷한 거래처는 줄이 많아도 곧바로 찾는다', () => {
+  const started = performance.now();
+  const rows = read(Array.from({ length: 20_000 }, (_, i) => `김민수\t한빛제약\t의원 ${i >> 1}${i % 2 ? ' ' : ''}호\t1`).join('\n'));
+  assert.equal(rows.filter((r) => 'similar' in r).length, 20_000);
+  assert.ok(performance.now() - started < 3_000);
+});

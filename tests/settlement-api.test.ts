@@ -3,6 +3,7 @@ import { test, type TestContext } from 'node:test';
 import { AxiosHeaders, type InternalAxiosRequestConfig } from 'axios';
 import { login, logout, myName } from '../src/lib/session-api.ts';
 import { api } from '../src/lib/api.ts';
+import { requestDealer, requestDealers } from '../src/lib/dealers-api.ts';
 import { addPrescription, addPrescriptions, editPrescription, newRequestId, requestPrescriptions } from '../src/lib/prescription-api.ts';
 import { confirmSettlement, downloadSettlement, requestDashboard, requestMonths, requestSettlement } from '../src/lib/settlement-api.ts';
 import { dayText, monthText } from '../src/views/format.ts';
@@ -278,4 +279,13 @@ test('요청 번호: 부를 때마다 다른 UUID 다', () => {
   const ids = Array.from({ length: 50 }, newRequestId);
   assert.equal(new Set(ids).size, 50);
   for (const id of ids) assert.match(id, /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+});
+
+test('딜러 API 의 요청: 달과 딜러를 주소에 싣고, 역할은 보내지 않는다', async (t) => {
+  const sent = wire(t, () => ({ viewer: 'viewer', body: { month } }));
+  const view = { role: 'viewer', dealerId: 'd-02', month, tab: 'dealers' } as const;
+  await requestDealers(view);
+  await requestDealer(view);
+  assert.deepEqual(sent.map((c) => c.url), ['/api/dealers/2026-11', '/api/dealers/2026-11/d-02']);
+  assert.ok(sent.every((c) => !JSON.stringify(c.headers).includes('role')));
 });

@@ -52,8 +52,8 @@ const PLAN: Record<Role, Plan> = {
 /** 그 역할에게 가장 중요한 금액. 표와 근거에서 강조한다 */
 export const focusOf = (role: Role) => PLAN[role].tiles[0];
 
-const missedOf = (rows: VisibleRow[]) => rows.filter((r) => r.thresholdMet === false).length;
-const COUNT: Record<Count, { label: string; text: (rows: VisibleRow[]) => string }> = {
+export const missedOf = (rows: VisibleRow[]) => rows.filter((r) => r.thresholdMet === false).length;
+export const COUNT: Record<Count, { label: string; text: (rows: VisibleRow[]) => string }> = {
   missed: { label: '지급 기준 미충족', text: (rows) => `${missedOf(rows)}건` },
   paidDealers: { label: '지급 대상 딜러', text: (rows) => `${new Set(rows.filter((r) => Number(r.payout) > 0).map((r) => r.dealerId)).size}명` },
 };

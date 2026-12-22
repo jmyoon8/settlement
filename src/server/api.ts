@@ -86,15 +86,15 @@ async function see(req: ApiRequest, load: Load) {
   return { view: project(narrow(settlement, viewer.role, dealers, req), viewer), whole: project(settlement, viewer), dealers, whose: whoseHeader(viewer), data };
 }
 
-const headOf = (view: SettlementView) => ({
+export const headOf = (view: SettlementView) => ({
   month: view.month,
   status: view.status,
   ...(view.confirmedAt ? { confirmedAt: view.confirmedAt } : {}),
   role: view.role,
 });
 
-/** 정산 내역의 JSON 몸통 — 가린 결과(`SettlementView`)에서만 만든다 */
-export function viewJson(view: SettlementView, narrowed = false, whole = view) {
+/** 정산 내역의 줄과 합계 — 가린 결과(`SettlementView`)에서만 만든다 */
+export function tableOf(view: SettlementView, narrowed: boolean) {
   return {
     ...headOf(view),
     focus: focusOf(view.role),
@@ -102,6 +102,13 @@ export function viewJson(view: SettlementView, narrowed = false, whole = view) {
     rows: view.rows.map((row) => ({ ...row, basis: basisSentence(row, view.role), steps: basisSteps(row, view.role) })),
     totals: view.totals,
     total: totalOf(view, narrowed),
+  };
+}
+
+/** 정산 내역의 JSON 몸통 */
+export function viewJson(view: SettlementView, narrowed = false, whole = view) {
+  return {
+    ...tableOf(view, narrowed),
     options: optionsOf(whole),
     // 알림은 그 달 전체의 소식이다. 찾은 줄이 없다고 「처방이 없습니다」라고 하지 않는다
     notification: notificationText(whole),
