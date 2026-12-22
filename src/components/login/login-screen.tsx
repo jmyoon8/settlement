@@ -5,6 +5,7 @@ import { ChevronRightIcon } from 'lucide-react';
 import { Brand } from '@/components/common/brand';
 import { forget } from '@/components/common/use-settlement';
 import { LOGIN } from '@/components/copy';
+import { forgetPrescriptions } from '@/components/prescription/use-prescriptions';
 import { primaryButton } from '@/components/styles';
 import { ACCOUNTS } from '@/lib/accounts';
 import { pathAfterLogin } from '@/lib/routes';
@@ -18,7 +19,10 @@ export function LoginScreen() {
   const [password, setPassword] = useState('');
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
-  useEffect(forget, []);
+  useEffect(() => {
+    forget();
+    forgetPrescriptions();
+  }, []);
 
   async function login(id: string, password: string) {
     setPending(true);

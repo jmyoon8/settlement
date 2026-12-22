@@ -8,6 +8,7 @@ import { Brand } from '@/components/common/brand';
 import { LinkPending } from '@/components/common/link-pending';
 import { LOGIN, PAGE, roleLabel, TEXT_SIZE } from '@/components/copy';
 import { NoticeBox } from '@/components/layout/notice-box';
+import { ENTRY_PAGE, PRESCRIBER } from '@/components/prescription/copy';
 import { headerButton } from '@/components/styles';
 import { viewerOf } from '@/lib/api';
 import { logout as requestLogout, myName } from '@/lib/session-api';
@@ -64,19 +65,21 @@ export function AppHeader() {
     window.addEventListener('pageshow', onShow);
     return () => window.removeEventListener('pageshow', onShow);
   }, []);
-  // 처방 담당의 머리줄은 아직 없다
-  if (!view || view.role === 'prescriber') return null;
+  if (!view) return null;
+  // 처방 담당은 정산을 보지 않는다. 화면이 하나라 탭이 없고, 정산 금액을 알리는 알림함도 없다
+  const entry = view.role === 'prescriber';
+  const page = entry ? ENTRY_PAGE : { title: PAGE[view.tab ?? 'list'].title, desc: PAGE[view.tab ?? 'list'].desc[view.role] };
   const self = view.role === 'dealer' ? view.dealerId : '';
 
   return (
     <div data-role={view.role} className="contents">
       <header className="bg-header text-header-foreground">
         <div className="mx-auto flex w-full max-w-page flex-wrap items-center px-4 sm:h-14 sm:flex-nowrap lg:px-12">
-          <Link href={hrefOf({ ...view, tab: 'dashboard' })} className="flex h-14 items-center rounded-md">
+          <Link href={hrefOf(entry ? view : { ...view, tab: 'dashboard' })} className="flex h-14 items-center rounded-md">
             <Brand compact />
           </Link>
           {/* 좁은 화면에서는 둘째 줄로 내려간다 */}
-          <nav aria-label="메뉴" className="order-last -mx-4 flex h-11 w-screen border-t border-header-foreground/15 sm:order-none sm:mx-0 sm:ml-8 sm:h-full sm:w-auto sm:border-t-0">
+          {!entry && <nav aria-label="메뉴" className="order-last -mx-4 flex h-11 w-screen border-t border-header-foreground/15 sm:order-none sm:mx-0 sm:ml-8 sm:h-full sm:w-auto sm:border-t-0">
             {(['dashboard', 'list'] as const).map((tab) => {
               const active = tab === (view.tab ?? 'list');
               return (
@@ -94,11 +97,11 @@ export function AppHeader() {
                 </Link>
               );
             })}
-          </nav>
+          </nav>}
           <div className="-mr-2 ml-auto flex items-center">
-            <p className="mr-1 text-body-sm font-bold whitespace-nowrap sm:mr-2">{self ? <DealerName key={self} dealerId={self} /> : roleLabel(view.role)}</p>
+            <p className="mr-1 text-body-sm font-bold whitespace-nowrap sm:mr-2">{self ? <DealerName key={self} dealerId={self} /> : entry ? PRESCRIBER : roleLabel(view.role)}</p>
             <TextSizeButton />
-            <NoticeBox key={`${view.role}${self}`} role={view.role} dealerId={self} />
+            {!entry && <NoticeBox key={`${view.role}${self}`} role={view.role} dealerId={self} />}
             <button
               type="button"
               onClick={logout}
@@ -113,8 +116,8 @@ export function AppHeader() {
       </header>
       {/* 휴대폰에서는 고른 탭이 곧 제목이라 화면에는 보이지 않고 읽어 주기만 한다 */}
       <div className="mx-auto w-full max-w-page px-4 pt-4 max-sm:sr-only lg:px-12 lg:pt-6">
-        <h1 className="text-heading-md font-bold whitespace-nowrap">{PAGE[view.tab ?? 'list'].title}</h1>
-        <p className="text-body-sm whitespace-nowrap text-muted-foreground">{PAGE[view.tab ?? 'list'].desc[view.role]}</p>
+        <h1 className="text-heading-md font-bold whitespace-nowrap">{page.title}</h1>
+        <p className="text-body-sm whitespace-nowrap text-muted-foreground">{page.desc}</p>
       </div>
     </div>
   );
