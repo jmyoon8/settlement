@@ -1,27 +1,40 @@
 import { AppError } from './errors.ts';
-import type { Role, Settlement, SettlementRow, Viewer } from './types.ts';
+import { ROLES, type AccountRole, type Role, type Settlement, type SettlementRow, type Viewer } from './types.ts';
 
 type Field = keyof SettlementRow;
+
+/** 로그인한 역할이 할 수 있는 일. 여기 없으면 못 한다. 정산의 어느 칸이 보이는지는 아래 FIELD_POLICY 가 정한다 */
+const ALLOWED = {
+  readMe: [...ROLES, 'prescriber'],
+  readMonths: [...ROLES, 'prescriber'],
+  readSettlement: ROLES,
+  confirmMonth: ['owner'],
+  readPrescriptions: ['prescriber', 'owner'],
+  writePrescriptions: ['prescriber'],
+} as const satisfies Record<string, readonly AccountRole[]>;
+export type Action = keyof typeof ALLOWED;
+
+export const can = (role: AccountRole, action: Action): boolean => (ALLOWED[action] as readonly AccountRole[]).includes(role);
 
 /**
  * 역할마다 볼 수 있는 칸 — 허용 목록이다. 표에 `true` 로 적힌 칸만 나가고, 나머지는 모두 숨는다.
  * 타입이 `SettlementRow` 의 모든 칸을 요구해서 계산에 칸을 더하면 여기서 컴파일이 깨지고(빠뜨릴 수 없다),
  * 계산이 타입 밖의 칸을 실제로 실어 보내도 `project` 가 표에 없는 칸을 버린다.
  *
- * 공개 규칙: 대표 — 모두 · 정산 담당 — 받은 돈·딜러에게 줄 돈·받는 수수료율(회사 몫 X) · 보기 전용 — 딜러에게 줄 돈만 ·
+ * 공개 규칙: 대표 — 모두 · 정산 담당 — 회사 몫만 빼고 모두 · 보기 전용 — 딜러에게 줄 돈만 ·
  * 딜러 — 자기 줄과 자기 수수료율만(다른 딜러의 이름·거래처 X, 회사가 남기는 것 X).
- * 처방 금액은 대표와 딜러 본인만 본다. 규칙에 적히지 않은 칸은 좁게 열었다(README 「정한 것」).
+ * 규칙에 적히지 않은 칸은 좁게 열었다(README 「정한 것」).
  */
 const FIELD_POLICY: { readonly [F in Field]: Readonly<Record<Role, boolean>> } = {
   dealerId: { owner: true, accountant: true, viewer: true, dealer: true },
   dealerName: { owner: true, accountant: true, viewer: true, dealer: true },
   pharmaName: { owner: true, accountant: true, viewer: true, dealer: true },
   hospitals: { owner: true, accountant: true, viewer: false, dealer: true },
-  prescriptionAmount: { owner: true, accountant: false, viewer: false, dealer: true },
+  prescriptionAmount: { owner: true, accountant: true, viewer: false, dealer: true },
   thresholdMet: { owner: true, accountant: true, viewer: false, dealer: true },
   receivedRateBp: { owner: true, accountant: true, viewer: false, dealer: false },
   received: { owner: true, accountant: true, viewer: false, dealer: false },
-  dealerRateBp: { owner: true, accountant: false, viewer: false, dealer: true },
+  dealerRateBp: { owner: true, accountant: true, viewer: false, dealer: true },
   payout: { owner: true, accountant: true, viewer: true, dealer: true },
   companyMargin: { owner: true, accountant: false, viewer: false, dealer: false },
 };

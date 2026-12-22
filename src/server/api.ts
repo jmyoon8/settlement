@@ -1,5 +1,5 @@
 import { AppError } from '../domain/errors.ts';
-import { project, type SettlementView } from '../domain/policy.ts';
+import { can, project, type SettlementView } from '../domain/policy.ts';
 import { isMonth } from '../domain/settle.ts';
 import type { Dataset } from '../domain/types.ts';
 import type { Account } from '../lib/accounts.ts';
@@ -8,9 +8,9 @@ import { toCsv } from '../views/csv.ts';
 import { fieldLabel } from '../views/format.ts';
 import { notificationText } from '../views/notify.ts';
 import { dashboardOf, focusOf, totalOf } from '../views/summary.ts';
-import { answer, jsonHeaders, type ApiResponse, type Log } from './answer.ts';
+import { answer, fieldsOf, json, jsonHeaders, type ApiResponse, type Log } from './answer.ts';
 import { isFiltered, listOf, narrow, type Conditions } from './narrow.ts';
-import { settleOnce } from './store.ts';
+import { confirm, monthVersion, settleOnce } from './store.ts';
 import { checkDealer, viewerOf, whoseHeader, type ViewerHeaders } from './viewer.ts';
 
 export interface ApiRequest extends Conditions {
@@ -31,8 +31,12 @@ export function getSettlement(req: ApiRequest, load: Load, log = silent): Promis
   return answer(log, async () => {
     const format = req.format ?? 'json';
     if (format !== 'json' && format !== 'csv') throw new AppError('format_invalid');
-    const { view, whole, dealers, whose } = await see(req, load);
-    if (format === 'json') return { status: 200, headers: { ...jsonHeaders, ...whose }, body: JSON.stringify(viewJson(view, dealers.length === 1, whole)) };
+    const { view, whole, dealers, whose, data } = await see(req, load);
+    if (format === 'json') {
+      // 확정할 수 있는 사람에게만, 지금 확정할 수 있는 달일 때만 준다. 조건으로 줄인 목록에서도 그 달 전체의 판이다
+      const version = can(view.role, 'confirmMonth') && whole.status === 'draft' && whole.rows.length > 0 && { version: monthVersion(data) };
+      return { status: 200, headers: { ...jsonHeaders, ...whose }, body: JSON.stringify({ ...viewJson(view, dealers.length === 1, whole), ...version }) };
+    }
     return {
       status: 200,
       headers: {
@@ -54,6 +58,14 @@ export function getDashboard({ month, headers }: Pick<ApiRequest, 'month' | 'hea
   });
 }
 
+/** `POST /api/settlements/:month/confirm` — 화면에서 본 자료 그대로일 때만 그 달을 확정한다. 되돌리는 기능은 없다 */
+export async function postConfirm(month: string, body: unknown, account: Account, now = new Date()): Promise<ApiResponse> {
+  const { version } = fieldsOf(body, ['version']);
+  if (typeof version !== 'string' || !version) throw new AppError('body_invalid');
+  await confirm(month, now, undefined, version);
+  return json(account, { month, status: 'confirmed', confirmedAt: now.toISOString() });
+}
+
 /** `GET /api/session` — 화면 위쪽에 보일 내 이름. 딜러는 명단의 자기 이름만 받는다 */
 export function getMe({ role, dealerId, name }: Pick<Account, 'role' | 'dealerId' | 'name'>, nameOf: (dealerId: string) => Promise<string | undefined>, log = silent): Promise<ApiResponse> {
   return answer(log, async () => ({
@@ -71,7 +83,7 @@ async function see(req: ApiRequest, load: Load) {
   const dealers = viewer.role === 'dealer' ? [] : listOf(req.dealer);
   for (const id of dealers) checkDealer(id, data, req.month);
   const settlement = settleOnce(data, req.month);
-  return { view: project(narrow(settlement, viewer.role, dealers, req), viewer), whole: project(settlement, viewer), dealers, whose: whoseHeader(viewer) };
+  return { view: project(narrow(settlement, viewer.role, dealers, req), viewer), whole: project(settlement, viewer), dealers, whose: whoseHeader(viewer), data };
 }
 
 const headOf = (view: SettlementView) => ({

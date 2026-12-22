@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from 'next/server.js';
-import { canOpen, homeOf } from './lib/accounts.ts';
-import { hrefOf, parsePath } from './lib/routes.ts';
+import { canOpen } from './lib/accounts.ts';
+import { hrefOf, lacksMonth, parsePath } from './lib/routes.ts';
 import { visitorOf } from './server/session.ts';
 
 /**
@@ -10,11 +10,13 @@ import { visitorOf } from './server/session.ts';
 export async function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
   const to = (path: string, query = '') => (path === pathname ? NextResponse.next() : NextResponse.redirect(new URL(path + query, request.url)));
-  const view = parsePath(decoded(pathname).split('/').filter(Boolean));
+  const segments = decoded(pathname).split('/').filter(Boolean);
+  const view = parsePath(segments);
   const account = await visitorOf(request.headers.get('cookie'));
   // 건네받은 주소로 왔으면 로그인한 뒤 그 주소로 돌아가게 적어 둔다
   if (!account) return to('/login', view ? `?to=${encodeURIComponent(hrefOf(view) + search)}` : '');
-  if (pathname === '/' || pathname === '/login') return to(homeOf(account));
+  // 첫 화면은 가장 최근 달인데 여기서는 DB 를 보지 않는다. DB 를 보는 route 가 이어서 보낸다
+  if (pathname === '/' || pathname === '/login' || lacksMonth(segments)) return to('/api/home');
   // 화면 파일의 notFound() 는 뼈대가 먼저 나간 뒤라 200 으로 답할 때가 있다. 파일이 없는 주소로 돌려 처음부터 404 로 답한다
   if (!view) return NextResponse.rewrite(new URL('/404', request.url));
   // 딜러 ID 없이 /dealer 로 오면 내 ID 로 채운다. 목록의 조건은 그대로 넘긴다. 조건은 볼 수 있는 줄을 줄이기만 한다

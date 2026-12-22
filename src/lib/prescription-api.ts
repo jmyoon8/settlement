@@ -1,0 +1,38 @@
+import type { EntryView, Place } from './routes.ts';
+import { request } from './settlement-api.ts';
+
+// 처방을 보고 넣고 고치는 요청. 보기는 처방 담당과 대표가, 넣기와 고치기는 처방 담당만 된다
+
+export type PrescriptionInput = { dealerId: string; pharmaId: string; hospital: string; amount: number; verified: boolean };
+/** version 은 고칠 때 그대로 돌려보낸다. 그사이 다른 사람이 고쳤으면 prescription_changed 를 던진다 */
+export type Prescription = PrescriptionInput & { id: string; version: number };
+type Named = { id: string; name: string };
+/** 확정한 달(confirmed)은 넣거나 고칠 수 없다. 이름은 dealers 와 pharmas 에서 찾는다 */
+export type Prescriptions = { month: string; status: 'draft' | 'confirmed'; confirmedAt?: string; prescriptions: Prescription[]; dealers: Named[]; pharmas: Named[] };
+
+type Reader = Pick<Place, 'role' | 'dealerId' | 'month'>;
+const urlOf = (month: string) => `/api/prescriptions/${month}`;
+
+export const requestPrescriptions = (view: Reader, signal?: AbortSignal) => request<Prescriptions>(urlOf(view.month), view, signal ? { signal } : {});
+
+/**
+ * 처방을 넣는다. requestId 는 입력 창을 열 때 newRequestId 로 한 번 만들고, 저장될 때까지 같은 것을 보낸다.
+ * 그러면 두 번 누르거나 답이 끊겨 다시 보내도 처방은 하나다. 저장된 뒤 또 넣을 때 새로 만든다.
+ */
+export const addPrescription = async (view: EntryView, input: PrescriptionInput, requestId: string) =>
+  (await request<{ prescription: Prescription }>(urlOf(view.month), view, { method: 'post', data: { ...inputOf(input), requestId } })).prescription;
+
+export const editPrescription = async (view: EntryView, id: string, input: PrescriptionInput, version: number) =>
+  (await request<{ prescription: Prescription }>(`${urlOf(view.month)}/${encodeURIComponent(id)}`, view, { method: 'put', data: { ...inputOf(input), version } })).prescription;
+
+/** 서버는 모르는 칸을 거절한다. 목록의 한 줄을 그대로 넘겨도 입력 칸만 보낸다 */
+const inputOf = ({ dealerId, pharmaId, hospital, amount, verified }: PrescriptionInput): PrescriptionInput => ({ dealerId, pharmaId, hospital, amount, verified });
+
+/** crypto.randomUUID 는 https 와 localhost 에만 있다. 내부망 주소로 연 휴대폰에서도 되게 직접 만든다 */
+export function newRequestId(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  bytes[6] = (bytes[6]! & 0x0f) | 0x40;
+  bytes[8] = (bytes[8]! & 0x3f) | 0x80;
+  const hex = [...bytes].map((b) => b.toString(16).padStart(2, '0')).join('');
+  return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join('-');
+}

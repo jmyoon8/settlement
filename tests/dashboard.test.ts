@@ -86,7 +86,7 @@ test('합계 상세: 그 역할의 합계 칸만 쓰고, 가장 중요한 금액
     ['딜러 지급액', '313,320원', '지급 기준 충족 2건'],
     ['회사 수익', '136,681원', '받은 수수료 450,001원 − 딜러 지급액 313,320원'],
   ]);
-  assert.deepEqual((await steps(as('accountant'))).map((s) => s[0]), ['받은 수수료', '딜러 지급액']);
+  assert.deepEqual((await steps(as('accountant'))).map((s) => s[0]), ['처방 금액', '받은 수수료', '딜러 지급액']);
   // 보기 전용은 지급 기준도 못 보므로 설명에도 나오지 않는다
   assert.deepEqual(await steps(as('viewer')), [['딜러 지급액', '313,320원', '']]);
   assert.deepEqual((await steps(as('dealer', 'd-x2'))).map((s) => s[0]), ['처방 금액', '받을 금액']);

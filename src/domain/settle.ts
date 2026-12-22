@@ -1,8 +1,8 @@
 import { AppError } from './errors.ts';
 import type { Dataset, Prescription, Settlement, SettlementRow } from './types.ts';
 
-/** 처방 한 건·한 줄 합계의 상한(1,000억 원). 금액 × bp(최대 10,000)가 2^53 안에 머물게 한다 */
-const MAX_AMOUNT = 100_000_000_000;
+/** 처방 한 건·한 줄 합계의 상한(1,000억 원). 금액 × bp(최대 10,000)가 2^53 안에 머물게 한다. 율을 곱하지 않는 회사 전체 합계에는 걸지 않는다 */
+export const MAX_AMOUNT = 100_000_000_000;
 const MAX_RATE_BP = 10_000;
 
 const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
@@ -43,10 +43,10 @@ export function settleMonth(data: Dataset, month: string): Settlement {
     if (!isMonth(p.month)) throw new AppError('data_invalid', `month ${p.id}`);
     if (p.month !== month || !isVerified(p)) continue;
     checkPrescription(p);
-    pharmaTotal.set(p.pharmaId, addAmount(pharmaTotal.get(p.pharmaId) ?? 0, p.amount));
+    pharmaTotal.set(p.pharmaId, addAmount(pharmaTotal.get(p.pharmaId) ?? 0, p.amount, Number.MAX_SAFE_INTEGER));
     const key = `${p.dealerId}\u0000${p.pharmaId}`;
     const group = groups.get(key) ?? { dealerId: p.dealerId, pharmaId: p.pharmaId, amount: 0, hospitals: new Set<string>() };
-    group.amount = addAmount(group.amount, p.amount);
+    group.amount = addAmount(group.amount, p.amount, MAX_AMOUNT);
     group.hospitals.add(p.hospital);
     groups.set(key, group);
   }
@@ -95,12 +95,24 @@ export function confirmMonth(data: Dataset, month: string, at: Date): Dataset {
   return { ...data, confirmed: { ...data.confirmed, [month]: snapshot } };
 }
 
-/** 처방을 더한다 — 확정한 달에는 더할 수 없다 */
-export function addPrescription(data: Dataset, p: Prescription): Dataset {
+/**
+ * 처방을 넣는다. 같은 ID 가 있으면 바꾼다. 확정한 달에는 넣을 수 없다.
+ * 넣으면 그 달의 정산이 통째로 멈출 처방은 받지 않는다. 확인하지 않은 처방도 나중에 확인하면 멈추므로 짝은 똑같이 본다.
+ */
+export function putPrescription(data: Dataset, p: Prescription): Dataset {
   if (!isMonth(p.month)) throw new AppError('month_invalid');
   if (data.confirmed[p.month]) throw new AppError('month_confirmed');
   checkPrescription(p);
-  return { ...data, prescriptions: [...data.prescriptions, p] };
+  const dealer = data.dealers.find((d) => d.id === p.dealerId);
+  if (!dealer) throw new AppError('dealer_invalid');
+  const pharma = data.pharmas.find((x) => x.id === p.pharmaId);
+  if (!pharma) throw new AppError('pharma_invalid');
+  const rateBp = dealer.rates[pharma.id];
+  if (rateBp === undefined || rateBp > pharma.receivedRateBp) throw new AppError('pair_invalid', `${dealer.id}/${pharma.id}`);
+  const others = data.prescriptions.filter((x) => x.id !== p.id);
+  const line = [...others, p].filter((x) => x.verified && x.month === p.month && x.dealerId === p.dealerId && x.pharmaId === p.pharmaId);
+  if (line.reduce((sum, x) => sum + x.amount, 0) > MAX_AMOUNT) throw new AppError('line_out_of_range', `${dealer.id}/${pharma.id}`);
+  return { ...data, prescriptions: [...others, p] };
 }
 
 /**
@@ -147,9 +159,9 @@ function checkPrescription(p: Prescription) {
   if (!Number.isSafeInteger(p.amount) || p.amount < 0 || p.amount > MAX_AMOUNT) throw new AppError('amount_out_of_range', p.id);
 }
 
-function addAmount(a: number, b: number) {
+function addAmount(a: number, b: number, max: number) {
   const sum = a + b;
-  if (sum > MAX_AMOUNT) throw new AppError('amount_out_of_range', 'sum');
+  if (sum > max) throw new AppError('amount_out_of_range', 'sum');
   return sum;
 }
 

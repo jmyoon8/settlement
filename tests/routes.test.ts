@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { ACCOUNTS, homeOf } from '../src/lib/accounts.ts';
-import { hrefOf, parsePath } from '../src/lib/routes.ts';
+import { hrefOf, lacksMonth, parsePath } from '../src/lib/routes.ts';
 
 const at = (path: string) => {
   const view = parsePath(path.split('/').filter(Boolean));
@@ -19,22 +19,28 @@ test('화면 주소: 대시보드는 역할 뒤에 dashboard 가 붙고, 같은 
     assert.equal(at(path), path);
     assert.equal(parsePath(path.split('/').filter(Boolean))?.tab, 'dashboard');
   }
-  assert.equal(at('/owner/dashboard'), '/owner/dashboard/2026-11');
+
   assert.equal(at('/owner/dashboard/d-10/2026-10'), '/owner/dashboard/2026-10');
   for (const path of ['/dashboard/2026-11', '/owner/2026-11/dashboard', '/owner/dashboard/dashboard']) assert.equal(at(path), null, path);
 });
 
-test('로그인하면 내 대시보드부터 열린다', () => {
-  const home = (id: string) => homeOf(ACCOUNTS.find((a) => a.id === id) ?? assert.fail(id));
-  assert.deepEqual([home('owner'), home('dealer10')], ['/owner/dashboard/2026-11', '/dealer/dashboard/d-10/2026-11']);
+test('로그인하면 그 달의 내 대시보드부터 열린다. 처방 담당은 대시보드가 없다', () => {
+  const home = (id: string) => homeOf(ACCOUNTS.find((a) => a.id === id) ?? assert.fail(id), '2027-01');
+  assert.deepEqual([home('owner'), home('dealer10'), home('prescriber')], ['/owner/dashboard/2027-01', '/dealer/dashboard/d-10/2027-01', '/prescriber/2027-01']);
 });
 
-test('화면 주소: 빠진 조각은 기본값으로 채운다', () => {
-  assert.equal(at('/owner'), '/owner/2026-11');
-  assert.equal(at('/dealer'), '/dealer/d-01/2026-11');
-  assert.equal(at('/dealer/d-03'), '/dealer/d-03/2026-11');
+test('화면 주소: 처방 담당은 달만 있는 주소 하나다', () => {
+  assert.equal(at('/prescriber/2026-12'), '/prescriber/2026-12');
+  for (const path of ['/prescriber', '/prescriber/dashboard/2026-12', '/prescriber/d-01/2026-12', '/prescriber/2026-13', '/prescriber/2026-12/x']) assert.equal(at(path), null, path);
+});
+
+test('화면 주소: 빠진 딜러는 기본값으로 채운다. 달이 빠진 주소는 따로 알아본다', () => {
   assert.equal(at('/dealer/2026-10'), '/dealer/d-01/2026-10');
-  assert.equal(at('/owner/d-02'), '/owner/2026-11');
+  for (const path of ['/owner', '/dealer', '/dealer/d-03', '/owner/d-02', '/owner/dashboard', '/dealer/dashboard/d-02', '/prescriber']) {
+    assert.equal(at(path), null, path);
+    assert.ok(lacksMonth(path.split('/').filter(Boolean)), path);
+  }
+  for (const path of ['', '/owner/2026-11', '/owner/2026-13', '/nobody', '/owner/x', '/prescriber/dashboard', '/login']) assert.ok(!lacksMonth(path.split('/').filter(Boolean)), path);
 });
 
 test('화면 주소: 모르는 역할과 모양이 틀린 달·딜러는 없는 주소다', () => {

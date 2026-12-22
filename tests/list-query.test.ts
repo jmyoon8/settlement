@@ -39,7 +39,7 @@ test('공유받은 주소: 로그인하지 않았으면 로그인한 뒤 그 주
 test('공유받은 주소: 다른 역할이 열면 조건을 지닌 채 자기 화면으로 간다', async () => {
   assert.equal(await visit('/owner/2026-11?dealer=d-02&met=no', 'accountant'), '/accountant/2026-11?dealer=d-02&met=no');
   assert.equal(await visit('/owner/2026-11?met=no', 'owner'), null);
-  assert.equal(await visit('/login?to=%2Fviewer%2F2026-11', 'owner'), '/owner/dashboard/2026-11');
+  assert.equal(await visit('/login?to=%2Fviewer%2F2026-11', 'owner'), '/api/home');
 });
 
 test('로그인 뒤 돌아갈 주소: 우리 화면이 아니면 버린다', async () => {

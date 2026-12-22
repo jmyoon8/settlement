@@ -20,10 +20,10 @@ const EXPECTED = {
   accountant: {
     headers: as('accountant'),
     viewer: { role: 'accountant' },
-    fields: ['dealerId', 'dealerName', 'pharmaName', 'hospitals', 'thresholdMet', 'receivedRateBp', 'received', 'payout'],
-    labels: ['딜러 ID', '딜러', '제약사', '거래처', '지급 기준', '제약사 수수료율', '받은 수수료', '딜러 지급액'],
-    totals: { received: 450_001, payout: 313_320 },
-    hidden: ['처방', '400003', '400,003', '600001', '600,001', '500,000', '1500004', '1,500,004', '회사 수익', '딜러 수수료율', '3333', '33.33%', '30%', '46681', '46,681', '90,000', '136681', '136,681'],
+    fields: ['dealerId', 'dealerName', 'pharmaName', 'hospitals', 'prescriptionAmount', 'thresholdMet', 'receivedRateBp', 'received', 'dealerRateBp', 'payout'],
+    labels: ['딜러 ID', '딜러', '제약사', '거래처', '처방 금액', '지급 기준', '제약사 수수료율', '받은 수수료', '딜러 수수료율', '딜러 지급액'],
+    totals: { prescriptionAmount: 1_500_004, received: 450_001, payout: 313_320 },
+    hidden: ['회사 수익', 'companyMargin', '46681', '46,681', '90000', '90,000', '136681', '136,681'],
   },
   viewer: {
     headers: as('viewer'),
@@ -54,7 +54,8 @@ for (const [role, want] of roles) {
     const body = JSON.parse(res.body);
     assert.equal(res.status, 200);
     assert.deepEqual(res.headers, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-viewer': who(want.headers) });
-    assert.deepEqual(Object.keys(body), ['month', 'status', 'role', 'focus', 'columns', 'rows', 'totals', 'total', 'options', 'notification']);
+    // 확정할 때 쓰는 판은 대표에게만 있다
+    assert.deepEqual(Object.keys(body), ['month', 'status', 'role', 'focus', 'columns', 'rows', 'totals', 'total', 'options', 'notification', ...(role === 'owner' ? ['version'] : [])]);
     assert.deepEqual(body.columns, want.fields.map((key, i) => ({ key, label: want.labels[i] })));
     assert.equal(body.rows.length, role === 'dealer' ? 2 : 3);
     for (const row of body.rows) assert.deepEqual(Object.keys(row), [...want.fields, 'basis', 'steps']);
@@ -105,9 +106,9 @@ test('근거 문장은 역할이 보는 칸으로만 쓴다', async () => {
     '처방 금액 600,001원 × 제약사 수수료율 45% = 받은 수수료 270,000원. 처방 금액 600,001원 × 딜러 수수료율 30% = 딜러 지급액 180,000원. 받은 수수료 − 딜러 지급액 = 회사 수익 90,000원. 1원 미만은 버립니다.',
   ]);
   assert.deepEqual(await bases(as('accountant')), [
-    '받은 수수료 180,001원. 딜러 지급액 133,320원. 1원 미만은 버립니다.',
+    '처방 금액 400,003원 × 제약사 수수료율 45% = 받은 수수료 180,001원. 처방 금액 400,003원 × 딜러 수수료율 33.33% = 딜러 지급액 133,320원. 1원 미만은 버립니다.',
     '베타약품의 해당 월 지급 기준을 충족하지 못해 지급액이 0원입니다.',
-    '받은 수수료 270,000원. 딜러 지급액 180,000원. 1원 미만은 버립니다.',
+    '처방 금액 600,001원 × 제약사 수수료율 45% = 받은 수수료 270,000원. 처방 금액 600,001원 × 딜러 수수료율 30% = 딜러 지급액 180,000원. 1원 미만은 버립니다.',
   ]);
   assert.deepEqual(await bases(as('viewer')), ['딜러 지급액 133,320원. 1원 미만은 버립니다.', '딜러 지급액 0원. 1원 미만은 버립니다.', '딜러 지급액 180,000원. 1원 미만은 버립니다.']);
   assert.deepEqual(await bases(as('dealer', 'd-x2')), ['처방 금액 400,003원 × 딜러 수수료율 33.33% = 받을 금액 133,320원. 1원 미만은 버립니다.']);
@@ -150,7 +151,7 @@ test('계산 근거의 단계도 볼 수 있는 칸으로만 만들고, 글과 �
   const first = async (headers: Record<string, string | undefined>) => JSON.parse((await call(smallData(), headers)).body).rows.find((r: { payout: number }) => r.payout > 0);
   const labels = async (headers: Record<string, string | undefined>) => (await first(headers)).steps.map((s: { label: string; terms: { label: string }[] }) => [s.label, ...s.terms.map((t) => t.label)]);
   assert.deepEqual(await labels(as('owner')), [['받은 수수료', '처방 금액', '제약사 수수료율'], ['딜러 지급액', '처방 금액', '딜러 수수료율'], ['회사 수익', '받은 수수료', '딜러 지급액']]);
-  assert.deepEqual(await labels(as('accountant')), [['받은 수수료'], ['딜러 지급액']]);
+  assert.deepEqual(await labels(as('accountant')), [['받은 수수료', '처방 금액', '제약사 수수료율'], ['딜러 지급액', '처방 금액', '딜러 수수료율']]);
   assert.deepEqual(await labels(as('viewer')), [['딜러 지급액']]);
   assert.deepEqual(await labels(as('dealer', 'd-x2')), [['받을 금액', '처방 금액', '딜러 수수료율']]);
   for (const headers of [as('owner'), as('accountant'), as('viewer'), as('dealer', 'd-x2')]) {

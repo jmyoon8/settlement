@@ -6,9 +6,10 @@ import { useEffect, useRef, useState } from 'react';
 import dayjs from 'dayjs';
 import { ChevronLeftIcon, ChevronRightIcon } from 'lucide-react';
 import { LinkPending } from '@/components/common/link-pending';
+import { useMonths } from '@/components/common/use-months';
 import { iconButton } from '@/components/styles';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import { hrefOf, MONTHS, type View } from '@/lib/routes';
+import { hrefOf, type View } from '@/lib/routes';
 import { cn } from '@/lib/utils';
 import { monthText } from '@/views/format';
 
@@ -31,13 +32,14 @@ export function MonthPicker({ view, search = '', className }: { view: View; sear
 function MonthStepper({ view, search }: { view: View; search: string }) {
   const [open, setOpen] = useState(false);
   const [year, setYear] = useState(0);
-  const at = MONTHS.indexOf(view.month);
+  const months = useMonths(view);
+  const at = months.indexOf(view.month);
   const hrefAt = (month: string) => hrefOf({ ...view, month }) + (search && `?${search}`);
   const to = (month: string | undefined) => (at >= 0 && month ? hrefAt(month) : null);
 
   return (
     <div className="flex h-full min-w-0 flex-1 items-center lg:flex-none">
-      <StepLink href={to(MONTHS[at - 1])} label="이전 달" icon={ChevronLeftIcon} />
+      <StepLink href={to(months[at - 1])} label="이전 달" icon={ChevronLeftIcon} />
       <Popover
         open={open}
         onOpenChange={(next) => {
@@ -67,7 +69,7 @@ function MonthStepper({ view, search }: { view: View; search: string }) {
               const cell = 'flex h-control items-center justify-center rounded-md text-body-sm tabular-nums';
               return (
                 <li key={month}>
-                  {MONTHS.includes(month) ? (
+                  {months.includes(month) ? (
                     <Link
                       href={hrefAt(month)}
                       onClick={() => setOpen(false)}
@@ -91,7 +93,7 @@ function MonthStepper({ view, search }: { view: View; search: string }) {
           </ul>
         </PopoverContent>
       </Popover>
-      <StepLink href={to(MONTHS[at + 1])} label="다음 달" icon={ChevronRightIcon} />
+      <StepLink href={to(months[at + 1])} label="다음 달" icon={ChevronRightIcon} />
     </div>
   );
 }

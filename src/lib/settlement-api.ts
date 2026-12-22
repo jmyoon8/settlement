@@ -1,5 +1,5 @@
-import { getAsUser, messageOf, viewerOf } from './api.ts';
-import type { Role, View } from './routes.ts';
+import { ApiError, askAsUser, errorOf, viewerOf, type Ask } from './api.ts';
+import type { Place, Role, View } from './routes.ts';
 
 export type Cell = { key: string; label: string };
 export type Step = { label: string; result: string; op: string; terms: { label: string; text: string }[] };
@@ -26,7 +26,11 @@ export type Settlement = Head & {
   /** 그 달에 고르거나 찾을 수 있는 이름. 조건을 걸어도 전체다. 거래처는 볼 수 있는 역할에게만 있다 */
   options: { dealers: { id: string; name: string }[]; pharmas: string[]; hospitals?: string[] };
   notification: string;
+  /** 대표가 확정할 수 있는 달에만 있다. 확정할 때 그대로 돌려보낸다. 조건으로 줄인 목록에서도 그 달 전체의 것이다 */
+  version?: string;
 };
+export type Month = { month: string; status: 'draft' | 'confirmed' };
+export type Confirmed = { month: string; status: 'confirmed'; confirmedAt: string };
 
 /** 정산 내역의 조건. filter 는 filterQuery 로 만든다 */
 export type Query = View & { filter?: string };
@@ -37,24 +41,32 @@ export const filterQuery = ({ dealers, pharmas, met, q }: { dealers: string[]; p
 
 const listUrl = ({ month, filter }: Query, format: 'json' | 'csv') => `/api/settlements/${month}?format=${format}${filter ? `&${filter}` : ''}`;
 
-export const requestSettlement = (view: Query, signal?: AbortSignal) => request<Settlement>(listUrl(view, 'json'), view, 'json', signal);
-export const requestDashboard = (view: View, signal?: AbortSignal) => request<Dashboard>(`/api/dashboard/${view.month}`, view, 'json', signal);
-/** 엑셀이 한글을 알아보는 첫 글자(BOM)가 지워지지 않게 글자가 아니라 파일로 받는다 */
-export const downloadSettlement = (view: Query, signal?: AbortSignal) => request<Blob>(listUrl(view, 'csv'), view, 'blob', signal);
+const until = (signal: AbortSignal | undefined): Ask => (signal ? { signal } : {});
 
-/** 누가 보는지는 보내지 않는다. 서버가 로그인 쿠키로 정한다. 실패하면 API 가 준 문장을, 문장이 없으면 빈 글자를 담아 던진다 */
-async function request<T>(url: string, { role, dealerId }: View, responseType: 'json' | 'blob', signal?: AbortSignal): Promise<T> {
-  const res = await getAsUser<unknown>(url, { responseType, ...(signal && { signal }) }).catch(() => null);
-  const me = viewerOf({ role, dealerId });
+export const requestSettlement = (view: Query, signal?: AbortSignal) => request<Settlement>(listUrl(view, 'json'), view, until(signal));
+export const requestDashboard = (view: View, signal?: AbortSignal) => request<Dashboard>(`/api/dashboard/${view.month}`, view, until(signal));
+/** 엑셀이 한글을 알아보는 첫 글자(BOM)가 지워지지 않게 글자가 아니라 파일로 받는다 */
+export const downloadSettlement = (view: Query, signal?: AbortSignal) => request<Blob>(listUrl(view, 'csv'), view, { responseType: 'blob', ...until(signal) });
+/** 고를 수 있는 달. 최근 달이 먼저다 */
+export const requestMonths = async (who: Who, signal?: AbortSignal) => (await request<{ months: Month[] }>('/api/months', who, until(signal))).months;
+/** 그 달 전체를 확정한다. 되돌릴 수 없다. version 은 화면에 보인 정산 응답의 것이다. 그 뒤에 자료가 바뀌었으면 settlement_changed 를 던진다 */
+export const confirmSettlement = (view: View, version: string) => request<Confirmed>(`/api/settlements/${view.month}/confirm`, view, { method: 'post', data: { version } });
+
+type Who = Pick<Place, 'role' | 'dealerId'>;
+
+/** 누가 보는지는 보내지 않는다. 서버가 로그인 쿠키로 정한다. 실패하면 API 가 준 코드와 문장을, 없으면 빈 글자를 담은 ApiError 를 던진다 */
+export async function request<T>(url: string, who: Who, ask: Ask): Promise<T> {
+  const res = await askAsUser<unknown>(url, { responseType: 'json', ...ask }).catch(() => null);
+  const me = viewerOf(who);
   const viewer = res?.headers['x-viewer'];
-  const ok = res?.status === 200;
+  const ok = res?.status === 200 || res?.status === 201;
   // 깨진 JSON 은 axios 가 글자 그대로 준다
   if (ok && viewer === me && res.data && typeof res.data === 'object') {
     if (typeof window !== 'undefined') window.sessionStorage.removeItem(LEFT);
     return res.data as T;
   }
   if (res?.status === 401 || (ok && viewer && viewer !== me)) leave();
-  throw new Error(ok ? '' : await messageOf(res?.data));
+  throw new ApiError(ok ? { code: '', message: '' } : await errorOf(res?.data));
 }
 
 const LEFT = 'settlement-left';

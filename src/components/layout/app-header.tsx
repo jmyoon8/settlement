@@ -64,7 +64,8 @@ export function AppHeader() {
     window.addEventListener('pageshow', onShow);
     return () => window.removeEventListener('pageshow', onShow);
   }, []);
-  if (!view) return null;
+  // 처방 담당의 머리줄은 아직 없다
+  if (!view || view.role === 'prescriber') return null;
   const self = view.role === 'dealer' ? view.dealerId : '';
 
   return (

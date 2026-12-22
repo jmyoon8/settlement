@@ -1,8 +1,11 @@
 // 정산의 원천 자료와 계산 결과의 모양. 금액은 원 단위 정수, 수수료율은 bp(1bp = 0.01%) 정수로만 다룬다 —
 // 소수(0.1 + 0.2)로 돈을 셈하면 1원씩 어긋나서다.
 
+/** 정산을 보는 역할 */
 export type Role = 'owner' | 'accountant' | 'viewer' | 'dealer';
 export const ROLES: readonly Role[] = ['owner', 'accountant', 'viewer', 'dealer'];
+/** 로그인하는 역할. 처방 담당은 정산을 볼 수 없어 Role 에 넣지 않는다. 그래서 정산을 가리거나 내보내는 함수에 넘길 수도 없다 */
+export type AccountRole = Role | 'prescriber';
 
 /** 보는 사람. 로그인한 계정에서 정해진다(src/server/session.ts) */
 export type Viewer = { role: 'owner' | 'accountant' | 'viewer' } | { role: 'dealer'; dealerId: string };

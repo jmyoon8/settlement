@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { after, test } from 'node:test';
 import { settleMonth } from '../src/domain/settle.ts';
 import { ACCOUNTS } from '../src/lib/accounts.ts';
-import { DEALERS, LATEST_MONTH, MONTHS } from '../src/lib/routes.ts';
+import { DEALERS } from '../src/lib/routes.ts';
 import { readSeed } from '../src/server/setup.ts';
 import { as, call } from './fixtures.ts';
 
@@ -53,10 +53,6 @@ test('예시 자료의 딜러마다 화면 주소와 로그인 계정이 하나�
   assert.equal(new Set(ACCOUNTS.map((a) => a.password)).size, ACCOUNTS.length);
 });
 
-test('화면에서 고르는 달은 예시 자료에 있는 달과 같다', () => {
-  assert.deepEqual(MONTHS, [...new Set(seed().prescriptions.map((p) => p.month))].toSorted());
-  assert.equal(LATEST_MONTH, MONTHS.at(-1));
-});
 
 test('함께 둔 확정 사본은 10월 하나이고, 예시 자료로 계산한 줄과 같다', () => {
   const { confirmed } = readSeed();

@@ -10,7 +10,7 @@ const ask = (headers: ReturnType<typeof as>, dealer?: string, format = 'json', d
 
 const TOTALS: Record<string, object> = {
   owner: { prescriptionAmount: 400_003, received: 180_001, payout: 133_320, companyMargin: 46_681 },
-  accountant: { received: 180_001, payout: 133_320 },
+  accountant: { prescriptionAmount: 400_003, received: 180_001, payout: 133_320 },
   viewer: { payout: 133_320 },
 };
 

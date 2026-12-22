@@ -29,6 +29,8 @@ export const fieldLabel = (field: keyof SettlementRow, role: Role) => (field ===
 export const monthText = (month: string) => dayjs(month).format('YYYY년 M월');
 /** 시각 → 12월 13일. 보는 사람의 컴퓨터와 상관없이 늘 한국 날짜다 */
 export const dayText = (at: string) => dayjs(at).utcOffset(9 * 60).format('M월 D일');
+/** 그 시각의 한국 달(2026-12) */
+export const monthAt = (at: Date) => dayjs(at).utcOffset(9 * 60).format('YYYY-MM');
 
 /** 칸 값을 사람이 읽는 글자로 — CSV·화면이 같은 글자를 쓴다 */
 export function cellText(field: keyof SettlementRow, value: unknown): string {

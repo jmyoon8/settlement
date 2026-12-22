@@ -1,5 +1,5 @@
 import { AppError } from '../domain/errors.ts';
-import { ROLES, type Dataset, type Role, type Viewer } from '../domain/types.ts';
+import { ROLES, type AccountRole, type Dataset, type Role, type Viewer } from '../domain/types.ts';
 import type { Account } from '../lib/accounts.ts';
 
 /** 보는 사람(x-role, x-dealer-id). 요청에서 그대로 온 값이 아니라 로그인한 계정에서 채운 값이다 */
@@ -26,4 +26,4 @@ export function checkDealer(dealerId: string, data: Dataset, month: string) {
 }
 
 /** 누구의 값인지 함께 알린다. 화면이 옛 계정의 것이면 이 값을 쓰지 않고 새로 연다 */
-export const whoseHeader = ({ role, dealerId }: { role: Role; dealerId?: string | undefined }) => ({ 'x-viewer': role === 'dealer' ? `dealer/${dealerId}` : role });
+export const whoseHeader = ({ role, dealerId }: { role: AccountRole; dealerId?: string | undefined }) => ({ 'x-viewer': role === 'dealer' ? `dealer/${dealerId}` : role });

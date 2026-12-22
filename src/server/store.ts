@@ -1,7 +1,9 @@
+import { createHash } from 'node:crypto';
 import type { Pool, PoolClient } from 'pg';
 import { AppError } from '../domain/errors.ts';
-import { checkSnapshot, confirmMonth, deepFreeze, settleMonth } from '../domain/settle.ts';
+import { checkSnapshot, confirmMonth, deepFreeze, isMonth, settleMonth } from '../domain/settle.ts';
 import type { Dataset, Settlement, SettlementRow } from '../domain/types.ts';
+import { monthAt } from '../views/format.ts';
 import { appPool, SNAPSHOT, transaction, WRITE } from './db.ts';
 
 // 표의 모양과 DB 가 스스로 막는 것은 db/migrations 에 있다
@@ -40,20 +42,54 @@ export function settleOnce(data: Dataset, month: string): Settlement {
   return result;
 }
 
+const versions = new WeakMap<Dataset, string>();
+
+/**
+ * 그 달의 확정에 드는 자료의 판. 대표가 화면에서 본 것과 확정할 때의 것이 같은지 견준다. 율과 확인하지 않은 처방까지 들어 있어 대표에게만 준다.
+ * data_version 을 쓰지 않는 것은, 다른 달에 처방을 넣기만 해도 바뀌어 확정이 헛되이 거절되기 때문이다.
+ */
+export function monthVersion(data: Dataset): string {
+  const version = versions.get(data) ?? createHash('sha256').update(JSON.stringify([data.pharmas, data.dealers, data.prescriptions])).digest('base64url');
+  if (Object.isFrozen(data)) versions.set(data, version);
+  return version;
+}
+
+/** 고를 수 있는 달. 처방이나 확정 기록이 있는 달이고, 최근 달이 먼저다 */
+export const listMonths = (pool = appPool()): Promise<Pick<Settlement, 'month' | 'status'>[]> =>
+  transaction(pool, SNAPSHOT, async (client) => {
+    const { rows } = await client.query<Pick<Settlement, 'month' | 'status'>>(
+      `SELECT month, CASE WHEN month IN (SELECT month FROM confirmed_settlements) THEN 'confirmed' ELSE 'draft' END AS status
+       FROM (SELECT month FROM prescriptions UNION SELECT month FROM confirmed_settlements) m ORDER BY month DESC`,
+    );
+    return rows;
+  });
+
+export const thisMonth = () => monthAt(new Date());
+/** 첫 화면에서 열 달. 자료가 하나도 없으면 이번 달이다 */
+export const latestMonth = async (pool = appPool()): Promise<string> => (await listMonths(pool))[0]?.month ?? thisMonth();
+
 export const dealerName = (id: string, pool = appPool()): Promise<string | undefined> =>
   transaction(pool, SNAPSHOT, async (client) => (await client.query<{ name: string }>('SELECT name FROM dealers WHERE id = $1', [id])).rows[0]?.name);
 
 /**
  * 그 달을 확정해 사본을 남긴다. 되돌리는 기능은 없다.
  * 자료의 판을 잠그고 읽는다. 처방을 바꾸거나 확정하는 다른 사람도 같은 줄을 잠그므로, 확정한 금액과 원천이 어긋나지 않는다.
+ * seen 은 화면에서 본 판(monthVersion)이다. 그 뒤에 자료가 바뀌었으면 확정하지 않는다. 명령으로 확정할 때는 없다.
  */
-export function confirm(month: string, at: Date, pool = appPool()): Promise<void> {
-  return transaction(pool, WRITE, async (client) => {
-    await versionOf(client, 'SELECT version FROM data_version FOR UPDATE');
-    const { confirmed } = confirmMonth(await readMonth(client, month), month, at);
+export async function confirm(month: string, at: Date, pool = appPool(), seen?: string): Promise<void> {
+  // DB 에 담을 수 없는 글자가 질의까지 가지 않게 먼저 본다
+  if (!isMonth(month)) throw new AppError('month_invalid');
+  await transaction(pool, WRITE, async (client) => {
+    await lockData(client);
+    const data = await readMonth(client, month);
+    const { confirmed } = confirmMonth(data, month, at);
+    if (seen !== undefined && seen !== monthVersion(data)) throw new AppError('settlement_changed');
     await insertSnapshot(client, confirmed[month]!);
   });
 }
+
+/** 쓰기 전에 잠근다. 다른 쓰기나 확정이 끝날 때까지 여기서 기다린다 */
+export const lockData = (client: PoolClient) => versionOf(client, 'SELECT version FROM data_version FOR UPDATE');
 
 async function versionOf(client: PoolClient, sql: string) {
   const version = (await client.query<{ version: string }>(sql)).rows[0]?.version;
@@ -61,7 +97,7 @@ async function versionOf(client: PoolClient, sql: string) {
   return version;
 }
 
-async function readMonth(client: PoolClient, month: string): Promise<Dataset> {
+export async function readMonth(client: PoolClient, month: string): Promise<Dataset> {
   const pharmas = await client.query<Dataset['pharmas'][number]>('SELECT id, name, received_rate_bp AS "receivedRateBp", monthly_threshold AS "monthlyThreshold" FROM pharmas ORDER BY id');
   const dealers = await client.query<Dataset['dealers'][number]>(
     `SELECT d.id, d.name, d.kind, coalesce(jsonb_object_agg(r.pharma_id, r.rate_bp) FILTER (WHERE r.pharma_id IS NOT NULL), '{}') AS rates

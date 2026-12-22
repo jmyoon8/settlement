@@ -85,7 +85,8 @@ test('트롤: 이름에 태그나 수식을 넣어도 CSV 는 글자로만 나�
 });
 
 test('트롤: 같은 요청을 한꺼번에 많이 보내도 역할이 섞이지 않는다', async () => {
-  const jobs = Array.from({ length: 130 }, (_, i) => ACCOUNTS[i % ACCOUNTS.length]!);
+  const viewers = ACCOUNTS.filter((a) => a.role !== 'prescriber');
+  const jobs = Array.from({ length: 130 }, (_, i) => viewers[i % viewers.length]!);
   const bodies = await Promise.all(jobs.map(async (a) => (await ask('2026-11', '', a.id)).json()));
   bodies.forEach((body, i) => {
     const { role, dealerId } = jobs[i]!;

@@ -37,10 +37,15 @@ const CLEARED = ['settlement_access=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0'
 /** 앱의 DB 가 잠깐 안 되는 때 */
 const dbDown = (t: { mock: typeof test.mock }) => t.mock.method(appPool(), 'connect', () => Promise.reject(new Error('down')));
 
-test('로그인: 계정마다 자기 역할의 정산만 받는다', async () => {
+test('로그인: 계정마다 자기 역할의 정산만 받고, 처방 담당은 받지 못한다', async (t) => {
+  quiet(t);
   for (const { id, password, role, dealerId } of ACCOUNTS) {
     const res = await settlement({ cookie: await cookieOf(id, password) });
     const body = await res.json();
+    if (role === 'prescriber') {
+      assert.deepEqual([res.status, body.error.code], [403, 'forbidden']);
+      continue;
+    }
     assert.deepEqual([res.status, body.role], [200, role], id);
     if (dealerId) assert.deepEqual([...new Set(body.rows.map((r: { dealerId: string }) => r.dealerId))], [dealerId]);
   }
