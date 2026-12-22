@@ -40,13 +40,28 @@ export interface Prescription {
   verified: boolean;
 }
 
+/** 제약사별 최소 정산 금액. 한 거래처의 한 달 처방 합계가 이보다 적으면 정산하지 않는다 */
+interface Minimum {
+  pharmaId: string;
+  /** 이 달부터 쓴다(YYYY-MM). 더 늦은 것이 있으면 그것을 쓴다 */
+  from: string;
+  /** 0원은 최소 금액을 없앤다는 뜻이다 */
+  amount: number;
+}
+
 /** 딜러 × 제약사 한 줄 — 계산이 내는 모든 칸. 칸을 더하면 `policy.ts` 의 공개 표에도 더해야 컴파일된다 */
 export interface SettlementRow {
   dealerId: string;
   dealerName: string;
   pharmaName: string;
   hospitals: string[];
+  /** 정산에 든 처방 금액. 최소 정산 금액에 못 미쳐 제외한 것은 들지 않는다 */
   prescriptionAmount: number;
+  /** 제외한 처방 금액. 최소 금액이 있는 제약사가 하나라도 있는 달에는 모든 줄에 있고, 없는 달에는 어느 줄에도 없다 */
+  excludedAmount?: number;
+  /** 제외한 줄에만 있다: 그 제약사의 최소 정산 금액과 제외한 거래처 */
+  minimumAmount?: number;
+  excludedHospitals?: string[];
   thresholdMet: boolean;
   receivedRateBp: number;
   received: number;
@@ -66,6 +81,7 @@ export interface Dataset {
   pharmas: Pharma[];
   dealers: Dealer[];
   prescriptions: Prescription[];
+  minimums?: Minimum[];
   /** 확정한 달의 결과 사본 — 확정한 뒤에는 원천 자료가 바뀌어도 이 사본을 내보낸다 */
   confirmed: Record<string, Settlement>;
 }

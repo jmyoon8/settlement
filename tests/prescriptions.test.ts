@@ -6,6 +6,7 @@ import { GET as DASHBOARD } from '../src/app/api/dashboard/[month]/route.ts';
 import { GET as HOME } from '../src/app/api/home/route.ts';
 import { GET as MONTHS } from '../src/app/api/months/route.ts';
 import { PUT } from '../src/app/api/prescriptions/[month]/[id]/route.ts';
+import { POST as BULK } from '../src/app/api/prescriptions/[month]/bulk/route.ts';
 import { GET as LIST, POST } from '../src/app/api/prescriptions/[month]/route.ts';
 import { GET as ME, POST as LOGIN } from '../src/app/api/session/route.ts';
 import { POST as CONFIRM } from '../src/app/api/settlements/[month]/confirm/route.ts';
@@ -13,7 +14,7 @@ import { GET as SETTLEMENT } from '../src/app/api/settlements/[month]/route.ts';
 import { ERRORS, type ErrorCode } from '../src/domain/errors.ts';
 import { ACCOUNTS } from '../src/lib/accounts.ts';
 import { appPool, transaction, WRITE } from '../src/server/db.ts';
-import { savePrescription } from '../src/server/prescriptions.ts';
+import { addPrescriptions, savePrescription } from '../src/server/prescriptions.ts';
 import { confirm, listMonths, loadMonth, monthVersion } from '../src/server/store.ts';
 import { loginCookie, openDb, seededApp } from './db.ts';
 import { MONTH, rx, smallData } from './fixtures.ts';
@@ -36,6 +37,7 @@ const at = <T extends object>(params: T) => ({ params: Promise.resolve(params) }
 const months = async (id: string | null) => MONTHS(await request(id, 'GET', '/api/months'));
 const list = async (id: string | null, month = DEC) => LIST(await request(id, 'GET', `/api/prescriptions/${month}`), at({ month }));
 const post = async (id: string | null, body: unknown, month = DEC, extra?: Extra) => POST(await request(id, 'POST', `/api/prescriptions/${month}`, body, extra), at({ month }));
+const bulk = async (id: string | null, body: unknown, month = DEC, extra?: Extra) => BULK(await request(id, 'POST', `/api/prescriptions/${month}/bulk`, body, extra), at({ month }));
 const put = async (id: string | null, rxId: string, body: unknown, month = DEC, extra?: Extra) => PUT(await request(id, 'PUT', `/api/prescriptions/${month}/x`, body, extra), at({ month, id: rxId }));
 const confirming = async (id: string | null, body: unknown, month = DEC, extra?: Extra) => CONFIRM(await request(id, 'POST', `/api/settlements/${month}/confirm`, body, extra), at({ month }));
 const settlement = async (id: string | null, month = DEC, query = '') => SETTLEMENT(await request(id, 'GET', `/api/settlements/${month}${query}`), at({ month }));
@@ -60,6 +62,8 @@ test('역할 다섯 × API: 정한 역할만 열리고 나머지는 403 이다. 
     ['달 목록', months, { owner: 200, accountant: 200, viewer: 200, dealer: 200, prescriber: 200 }],
     ['처방 목록', (who) => list(who), { owner: 200, accountant: 403, viewer: 403, dealer: 403, prescriber: 200 }],
     ['넣기', (who) => post(who, {}), { owner: 403, accountant: 403, viewer: 403, dealer: 403, prescriber: 400 }],
+    ['여러 줄 넣기', (who) => bulk(who, {}), { owner: 403, accountant: 403, viewer: 403, dealer: 403, prescriber: 400 }],
+    ['틀린 달에 여러 줄 넣기', (who) => bulk(who, {}, 'x'), { owner: 403, accountant: 403, viewer: 403, dealer: 403, prescriber: 400 }],
     ['고치기', (who) => put(who, id, {}), { owner: 403, accountant: 403, viewer: 403, dealer: 403, prescriber: 400 }],
     ['확정', (who) => confirming(who, {}), { owner: 400, accountant: 403, viewer: 403, dealer: 403, prescriber: 403 }],
     ['정산', (who) => settlement(who), { owner: 200, accountant: 200, viewer: 200, dealer: 200, prescriber: 403 }],
@@ -236,6 +240,121 @@ test('같은 처방이 두 번 들어가지 않는다: 같은 요청을 다시 �
   assert.equal(await count(), 2);
 });
 
+test('같은 내용의 처방: 막지 않고 답에 duplicate 를 싣는다. 확인 여부는 달라도 같은 처방으로 본다', async () => {
+  const flag = async (res: Response) => {
+    const body = await res.json();
+    assert.equal(res.status, 201);
+    return body.duplicate;
+  };
+  const first = entry();
+  assert.equal(await flag(await post('prescriber', first)), undefined);
+  // 다시 보낸 같은 요청은 자기 자신과 견주지 않는다
+  assert.equal(await flag(await post('prescriber', first)), undefined);
+  for (const over of [{ dealerId: 'd-02' }, { pharmaId: 'ph-nuri' }, { hospital: '다른의원' }, { amount: 3_000_001 }]) assert.equal(await flag(await post('prescriber', entry(over))), undefined, JSON.stringify(over));
+  // 풀어 쓴 한글과 앞뒤 빈칸도 같은 거래처다
+  assert.equal(await flag(await post('prescriber', entry({ verified: false, hospital: ` ${'새길의원'.normalize('NFD')}` }))), true);
+  assert.equal(await count(), 6);
+});
+
+const results = async (res: Response) => {
+  const body = await res.json();
+  assert.deepEqual([res.status, Object.keys(body)], [200, ['results']], JSON.stringify(body).slice(0, 200));
+  return body.results as { prescription?: { id: string; amount: number; version: number }; duplicate?: true; error?: { code: ErrorCode; message: string } }[];
+};
+/** 줄마다의 답을 짧게: 저장한 금액이나 오류 코드 */
+const brief = (all: Awaited<ReturnType<typeof results>>) => all.map((r) => r.error?.code ?? r.prescription!.amount);
+
+test('여러 줄: 맞는 줄은 저장하고 틀린 줄은 그 줄만 거절한다. 답은 보낸 차례다', async () => {
+  const items = [entry({ amount: 1 }), ...BAD.map(([, over]) => entry(over)), null, 'x', [], entry({ requestId: 'x' }), entry({ requestId: undefined }), entry({ amount: 2, hospital: ' 둘의원 ' })];
+  const all = await results(await bulk('prescriber', { items }));
+  assert.deepEqual(brief(all), [1, ...BAD.map(([, , code]) => code), ...Array(5).fill('body_invalid'), 2]);
+  for (const { error } of all) if (error) assert.deepEqual(error, { code: error.code, message: ERRORS[error.code].message });
+  const saved = all.flatMap((r) => (r.prescription ? [r.prescription] : []));
+  assert.deepEqual(saved[1], { ...fields({ amount: 2, hospital: '둘의원' }), id: saved[1]!.id, version: 1 });
+  const listed = (await (await list('prescriber')).json()).prescriptions;
+  assert.deepEqual(listed, saved.toSorted((a, b) => (a.id < b.id ? -1 : 1)));
+});
+
+test('여러 줄: 틀린 줄을 섞어도 거래하는 짝은 저장된다. 저장하지 않고 짝을 알아내는 길이 없다', async () => {
+  const { dealers, pharmas } = await (await list('prescriber')).json();
+  const items = dealers.flatMap((d: { id: string }) => pharmas.map((p: { id: string }) => entry({ dealerId: d.id, pharmaId: p.id, amount: 0 })));
+  const all = await results(await bulk('prescriber', { items: [entry({ amount: -1 }), ...items, entry({ dealerId: 'd-99' })] }));
+  const known = all.filter((r) => r.prescription).length;
+  assert.ok(known > 0 && known < 60);
+  assert.equal(all.filter((r) => r.error?.code === 'pair_invalid').length, 60 - known);
+  assert.equal(await count(), known);
+});
+
+test('여러 줄: 앞의 줄이 뒤 줄의 한도에 들어간다. 거절된 줄과 미확인 줄은 세지 않는다', async () => {
+  await post('prescriber', entry({ amount: 10_000_000_000 }));
+  const amounts: [number, object?][] = [[60_000_000_000], [30_000_000_001], [90_000_000_000, { verified: false }], [30_000_000_000], [1], [0], [100_000_000_000, { dealerId: 'd-02' }]];
+  const all = await results(await bulk('prescriber', { items: amounts.map(([amount, over]) => entry({ amount, ...over })) }));
+  assert.deepEqual(brief(all), [60_000_000_000, 'line_out_of_range', 90_000_000_000, 30_000_000_000, 'line_out_of_range', 0, 100_000_000_000]);
+  assert.equal((await settlement('owner')).status, 200);
+});
+
+test('여러 줄: 다시 보내면 앞에 저장한 것을 같은 답으로 돌려주고, 고친 줄과 새 줄만 들어간다', async () => {
+  const items = [entry({ amount: 1 }), entry({ dealerId: 'd-99' }), entry({ amount: 2 }), entry({ amount: 2 })];
+  const first = await results(await bulk('prescriber', { items }));
+  assert.deepEqual(first.map((r) => r.duplicate), [undefined, undefined, true, true]);
+  assert.deepEqual(await results(await bulk('prescriber', { items })), first);
+  assert.equal(await count(), 3);
+  // 하나씩 넣기와도 요청 번호를 나눠 쓴다. 번호의 대소문자는 가리지 않는다
+  const again = await results(await bulk('prescriber', { items: [{ ...items[0], requestId: items[0]!.requestId.toUpperCase() }, { ...items[1], dealerId: 'd-01', amount: 5 }, { ...items[2], amount: 3 }, entry({ amount: 4 })] }));
+  assert.deepEqual(brief(again), [1, 5, 'prescription_duplicate', 4]);
+  assert.equal((await (await post('prescriber', items[0])).json()).prescription.id, first[0]!.prescription!.id);
+  // 다른 달로 보내면 앞의 것이 들어갔다고 알린다
+  assert.deepEqual(brief(await results(await bulk('prescriber', { items: [items[0]] }, MONTH))), ['prescription_duplicate']);
+  assert.equal(await count(), 5);
+});
+
+test('여러 줄: 이미 있는 것과 같은 줄, 한 요청 안에서 서로 같은 줄에 duplicate 를 싣는다', async () => {
+  await post('prescriber', entry());
+  const all = await results(await bulk('prescriber', { items: [entry({ verified: false }), entry({ amount: 7 }), entry({ amount: 7 }), entry({ amount: 8 }), entry({ amount: 8, dealerId: 'd-99' })] }));
+  assert.deepEqual(all.map((r) => r.duplicate ?? r.error?.code), [true, true, true, undefined, 'dealer_invalid']);
+});
+
+test('여러 줄: 달이나 요청 전체가 틀리면 오류 하나로 거절하고 아무것도 저장하지 않는다', async (t) => {
+  quiet(t);
+  const items = [entry()];
+  for (const [month, code] of [['x', 'month_invalid'], ['\u0000', 'month_invalid'], ['1999-12', 'month_too_early'], ['2027-01', 'month_future'], ['2026-10', 'month_confirmed']] as const) await refused(await bulk('prescriber', { items }, month), code, month);
+  // 틀린 줄뿐이어도 확정한 달이면 전체의 오류다
+  await refused(await bulk('prescriber', { items: [null] }, '2026-10'), 'month_confirmed');
+  for (const body of [{}, { items: null }, { items: {} }, { items: 'x' }, { items, month: DEC }]) await refused(await bulk('prescriber', body), 'body_invalid', JSON.stringify(body));
+  await refused(await bulk('prescriber', { items: [] }), 'items_invalid');
+  await refused(await bulk('prescriber', { items: Array.from({ length: 501 }, () => entry()) }), 'items_invalid');
+  const twice = entry();
+  await refused(await bulk('prescriber', { items: [entry(), twice, { ...twice, requestId: twice.requestId.toUpperCase(), amount: 1 }] }), 'body_invalid');
+  for (const [name, extra, code] of NOT_JSON) await refused(await bulk('prescriber', { items }, DEC, extra), code, name);
+  // 본문의 상한은 512KB 다. 크기를 거짓으로 알려도 받으면서 센다
+  const raw = JSON.stringify({ items });
+  const sized = (bytes: number) => raw + ' '.repeat(bytes - Buffer.byteLength(raw));
+  await refused(await bulk('prescriber', null, DEC, { raw: sized(512 * 1024 + 1) }), 'body_too_large');
+  await refused(await bulk('prescriber', null, DEC, { raw: sized(512 * 1024 + 1), headers: { 'content-length': '10' } }), 'body_too_large');
+  assert.equal(await count(), 0);
+  assert.equal((await bulk('prescriber', null, DEC, { raw: sized(512 * 1024) })).status, 200);
+});
+
+test('여러 줄: 500줄이 한 번에 들어가고, DB 를 오가는 횟수는 줄 수와 상관없다', async (t) => {
+  const pool = await open(t);
+  const make = (n: number) => Array.from({ length: n }, (_, i) => ({ ...draft({ amount: i, hospital: '가'.repeat(100) }), requestId: randomUUID() }));
+  const queries = async (n: number) => {
+    const client = await pool.connect();
+    client.release();
+    const query = t.mock.method(client, 'query');
+    const saved = await addPrescriptions(MONTH, make(n), pool);
+    query.mock.restore();
+    assert.equal(saved.length, n);
+    return query.mock.callCount();
+  };
+  const one = await queries(1);
+  assert.ok(one > 3);
+  assert.equal(await queries(500), one);
+  assert.equal((await pool.query('SELECT FROM prescriptions')).rowCount, 4 + 501);
+  // 가장 긴 줄 500개도 본문 상한 안이다
+  assert.equal((await bulk('prescriber', { items: Array.from({ length: 500 }, (_, i) => entry({ amount: 99_999_999_000 + i, verified: false, hospital: '𠮷'.repeat(50) })) })).status, 200);
+});
+
 test('고치기: 판이 하나씩 오르고, 옛 판을 보고 고친 사람은 409 다', async (t) => {
   quiet(t);
   const { prescription } = await (await post('prescriber', entry())).json();
@@ -278,6 +397,7 @@ test('처방 담당의 응답, 오류 글, 헤더 어디에도 숨긴 값이 없
     await list('prescriber', '2026-10'), await list('prescriber', MONTH), await list('prescriber'), await months('prescriber'),
     await post('prescriber', entry()), await put('prescriber', id, { ...fields(), version: 1 }), await put('prescriber', id, { ...fields(), version: 1 }),
     ...(await Promise.all(BAD.map(([, over]) => post('prescriber', entry(over))))),
+    await bulk('prescriber', { items: BAD.map(([, over]) => entry(over)) }), await bulk('prescriber', { items: [entry()] }, '2026-10'), await bulk('prescriber', { items: [] }),
     await post('prescriber', entry(), '2026-10'), await post('prescriber', entry({ amount: 100_000_000_000 })),
     await settlement('prescriber', MONTH), await settlement('prescriber', '2026-10', '?format=csv'), await settlement('prescriber', MONTH, '?dealer=d-99'), await dashboard('prescriber', MONTH), await confirming('prescriber', { version: 'x' }, MONTH),
     await ME(await request('prescriber', 'GET', '/api/session')),
@@ -379,10 +499,10 @@ test('확정과 겹칠 때: 확정하는 사이에 온 넣기와 고치기는 �
     await blocker.query('LOCK TABLE confirmed_rows IN SHARE MODE');
     const done = outcome(confirm(MONTH, new Date(), pool));
     await waiting(pool, 1);
-    const writes = [outcome(add(pool)), outcome(savePrescription(MONTH, draft(), { id: 'r1', version: 1 }, pool))];
-    await waiting(pool, 3);
+    const writes = [outcome(add(pool)), outcome(addPrescriptions(MONTH, [{ ...draft(), requestId: randomUUID() }], pool)), outcome(savePrescription(MONTH, draft(), { id: 'r1', version: 1 }, pool))];
+    await waiting(pool, 4);
     await blocker.query('COMMIT');
-    assert.deepEqual(await Promise.all([done, ...writes]), ['ok', 'month_confirmed', 'month_confirmed']);
+    assert.deepEqual(await Promise.all([done, ...writes]), ['ok', 'month_confirmed', 'month_confirmed', 'month_confirmed']);
   } finally {
     blocker.release();
   }

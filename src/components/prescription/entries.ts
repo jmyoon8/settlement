@@ -52,3 +52,12 @@ export const monthBefore = (month: string) => dayjs(month).subtract(1, 'month').
 /** 저장된 것과 보낸 것이 같은지. 서버는 이름의 앞뒤 빈칸을 떼고 저장한다 */
 export const sameInput = (a: PrescriptionInput, b: PrescriptionInput) =>
   a.dealerId === b.dealerId && a.pharmaId === b.pharmaId && a.amount === b.amount && a.verified === b.verified && a.hospital.normalize('NFC').trim() === b.hospital.normalize('NFC').trim();
+
+type Pasted = { row: number; cells: string[] };
+/** 붙여 넣은 줄이 앞서 거절된 줄과 같은 내용인지 견주는 글자 */
+export const keyOf = ({ cells }: Pasted) => cells.join('\t');
+/** 붙여 넣은 글에서 그 줄들만 남긴다. 엑셀이 따옴표로 감싼 칸에는 줄바꿈이 있을 수 있어, 그때는 읽은 칸으로 다시 짓는다 */
+export function textOf(text: string, rows: Pasted[]): string {
+  const lines = text.includes('"') ? [] : text.split(/\r\n|\r|\n/);
+  return rows.map(({ row, cells }) => lines[row - 1] ?? cells.map((cell) => cell.replace(/\s+/g, ' ')).join('\t')).join('\n');
+}

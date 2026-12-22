@@ -3,7 +3,7 @@ import { act, cleanup, render, screen, waitFor, within } from '@testing-library/
 import userEvent from '@testing-library/user-event';
 import { useSyncExternalStore, type ComponentProps } from 'react';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { Pager } from '@/components/settlement/pager';
+import { Pager } from '@/components/common/pager';
 import { SettlementScreen } from '@/components/settlement/settlement-screen';
 import { SettlementTable } from '@/components/settlement/settlement-table';
 import { api } from '@/lib/api';

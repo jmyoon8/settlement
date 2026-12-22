@@ -8,7 +8,13 @@ import { cellPad, clamp, defaultWidths, fitWidths, readShares, saveShares, withP
 export type HandleColumn = Column & { label: string; fit?: ReactNode };
 
 /** 숫자 칸의 덩어리 폭. 덩어리는 칸 가운데에 두고 숫자는 그 안에서 오른쪽에 맞추면 자릿수가 위아래로 선다. 줄마다 재지 않고 칸마다 한 번 잰다 */
-export const fitWidth = (key: string) => `var(--fit-${key})`;
+const fitWidth = (key: string) => `var(--fit-${key})`;
+/** 숫자는 칸 가운데에 둔 덩어리 안에서 오른쪽에 맞춘다. 가운데에 서면서도 자릿수와 「원」이 위아래로 맞는다 */
+export const NumberBlock = ({ of, children }: { of: string; children: ReactNode }) => (
+  <span style={{ width: fitWidth(of) }} className="inline-block text-right whitespace-nowrap">
+    {children}
+  </span>
+);
 
 /**
  * 화면 밖의 줄을 접고 그 높이를 표의 바깥 여백으로 대신한다. 너비가 바뀌면 브라우저가 모든 줄을 다시 놓기 때문에, 1,000줄을 그대로 두고 끌면 뚝뚝 끊긴다.
@@ -43,7 +49,7 @@ function foldOutside(table: HTMLTableElement, box: HTMLElement) {
  * 표의 칸 너비를 정하고, 경계를 끌어 바꾸는 손잡이를 머리글 위에 얹는다. 경계를 옮기면 양옆 두 칸이 폭을 나눠 가져 표는 옆으로 밀리지 않는다.
  * 쓰는 법: relative 를 단 상자에 이것과 스크롤 상자를 나란히 넣는다. 표는 table-fixed 이고 colgroup 의 col 이 columns 와 차례가 같다. 마지막 칸은 단추 자리라 손잡이가 없다.
  *
- * 칸의 여백(--cell-pad), 스크롤바의 폭(--scrollbar), 숫자 덩어리의 폭(fitWidth)도 바깥 상자에 적어 준다.
+ * 칸의 여백(--cell-pad), 스크롤바의 폭(--scrollbar), 숫자 덩어리의 폭(NumberBlock 이 쓴다)도 바깥 상자에 적어 준다.
  *
  * 너비는 React 상태가 아니라 화면에 바로 적는다. 상태로 두면 1,000줄 표가 끄는 동안 계속 다시 그려진다.
  * 손잡이가 표 밖에 있어서 머리글의 정렬 단추를 누르지 않고, 화면 낭독기가 칸 이름과 함께 읽지도 않는다

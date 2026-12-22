@@ -1,16 +1,17 @@
 'use client';
 
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
-import { CircleCheckIcon } from 'lucide-react';
+import { CircleCheckIcon, TriangleAlertIcon } from 'lucide-react';
+import { CloseButton } from '@/components/common/close-button';
 import { LoadingBar } from '@/components/common/load-state';
 import { ENTRY, FORM } from '@/components/prescription/copy';
 import { amountOf, amountText, monthBefore, sameInput } from '@/components/prescription/entries';
 import { AmountInput, Field, HospitalInput, Picker } from '@/components/prescription/fields';
-import { CloseButton } from '@/components/settlement/close-button';
+import { FormDialog, useUnsaved } from '@/components/prescription/form-dialog';
 import { primaryButton, secondaryButton } from '@/components/styles';
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
+import { DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { ApiError } from '@/lib/api';
-import { addPrescription, editPrescription, newRequestId, requestPrescriptions, type Prescription, type PrescriptionInput, type Prescriptions } from '@/lib/prescription-api';
+import { addPrescription, editPrescription, newRequestId, requestPrescriptions, type Added, type Prescription, type PrescriptionInput, type Prescriptions } from '@/lib/prescription-api';
 import type { EntryView } from '@/lib/routes';
 import { cn } from '@/lib/utils';
 import { monthText, won } from '@/views/format';
@@ -51,68 +52,37 @@ type Props = {
   onSaved: (saved: Prescription) => void;
   /** 목록을 새로 받는다 */
   onReload: () => void;
-  /** 저장하려는 사이에 확정되었다. 저장되지 않은 것을 넘긴다 */
-  onConfirmed: (lost: { hospital: string; amount: string }) => void;
+  /** 저장하려는 사이에 확정되었다. 저장되지 않은 것을 적은 문장을 넘긴다 */
+  onConfirmed: (message: string) => void;
   /** 닫은 뒤 초점을 둘 곳. null 이면 연 단추로 돌아간다 */
   finalFocus: () => HTMLElement | null;
 };
 
-/** 처방 등록과 수정이 함께 쓰는 창. 저장하지 않은 내용이 있으면 묻고 닫는다 */
+/** 처방 등록과 수정이 함께 쓰는 창 */
 export function EntryDialog({ target, data, onClose, finalFocus, ...form }: Props) {
-  const [dirty, setDirty] = useState(false);
-  const [asking, setAsking] = useState(false);
-
-  function close() {
-    setAsking(false);
-    onClose();
-  }
-
   return (
-    <Dialog open={!!target && !!data} onOpenChange={(open) => !open && (dirty ? setAsking(true) : close())}>
-      <DialogContent
-        data-role={form.view.role}
-        showCloseButton={false}
-        // 휴대폰에서는 자판이 창을 가리지 않게 칸을 누를 때 뜨게 한다
-        initialFocus={(how) => (how === 'touch' ? true : document.getElementById(ID.dealerId))}
-        finalFocus={() => finalFocus() ?? true}
-        className="flex max-h-[calc(100dvh-2rem)] flex-col gap-0 overflow-hidden p-0 text-body-sm shadow-pop data-nested-dialog-open:after:absolute data-nested-dialog-open:after:inset-0 data-nested-dialog-open:after:bg-foreground/40 sm:max-w-lg"
-      >
-        {target && data && (
+    <FormDialog open={!!target && !!data} onClose={onClose} first={ID.dealerId} finalFocus={finalFocus} className="sm:max-w-lg">
+      {({ onDirty, close, settle }) =>
+        target &&
+        data && (
           <EntryForm
             {...form}
             data={data}
             target={target}
-            onDirty={setDirty}
-            // 묻는 사이에 저장이 끝나면 물을 것이 없다
-            onDone={() => (target === 'new' ? setAsking(false) : close())}
-            onConfirmed={(lost) => {
+            onDirty={onDirty}
+            onDone={target === 'new' ? settle : close}
+            onConfirmed={(message) => {
               close();
-              form.onConfirmed(lost);
+              form.onConfirmed(message);
             }}
           />
-        )}
-        <Dialog open={asking} onOpenChange={setAsking}>
-          <DialogContent role="alertdialog" data-role={form.view.role} showCloseButton={false} className="flex flex-col gap-4 p-6 text-body-sm shadow-pop ring-foreground/25 sm:max-w-sm">
-            <div className="flex flex-col gap-1">
-              <DialogTitle className="text-heading-sm font-bold">{FORM.leave.title}</DialogTitle>
-              <DialogDescription className="text-body-sm">{FORM.leave.desc}</DialogDescription>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              <button type="button" onClick={() => setAsking(false)} className={cn(primaryButton, 'h-control flex-1 px-4 whitespace-nowrap')}>
-                {FORM.leave.stay}
-              </button>
-              <button type="button" onClick={close} className={secondaryButton}>
-                {FORM.leave.go}
-              </button>
-            </div>
-          </DialogContent>
-        </Dialog>
-      </DialogContent>
-    </Dialog>
+        )
+      }
+    </FormDialog>
   );
 }
 
-type FormProps = Omit<Props, 'data' | 'target' | 'onClose' | 'finalFocus'> & { data: Prescriptions; target: Prescription | 'new'; /** 저장하지 않은 내용이 있는지 알린다 */ onDirty: (dirty: boolean) => void; onDone: () => void };
+type FormProps = Omit<Props, 'data' | 'target' | 'onClose' | 'finalFocus'> & { data: Prescriptions; target: Prescription | 'new'; onDirty: (dirty: boolean) => void; onDone: () => void };
 
 /** 창을 열 때마다 새로 만들어진다. 창이 열린 동안 목록이 새로 와도 치던 것은 그대로다 */
 function EntryForm({ view, data, target, onDirty, onDone, onSaved, onReload, onConfirmed }: FormProps) {
@@ -126,7 +96,7 @@ function EntryForm({ view, data, target, onDirty, onDone, onSaved, onReload, onC
   const [errors, setErrors] = useState<Errors>({});
   const [notice, setNotice] = useState('');
   const [conflict, setConflict] = useState(false);
-  const [saved, setSaved] = useState<Prescription[]>([]);
+  const [saved, setSaved] = useState<Added[]>([]);
   const [pending, setPending] = useState(false);
   const [past, setPast] = useState<string[]>([]);
   // 두 번 누르면 다시 그리기 전에 둘째 것이 온다. 상태로는 막지 못한다
@@ -135,16 +105,7 @@ function EntryForm({ view, data, target, onDirty, onDone, onSaved, onReload, onC
   const requestId = useRef('');
 
   const changed = differs(draft, start);
-  useEffect(() => {
-    if (!changed && !pending) return;
-    const ask = (e: BeforeUnloadEvent) => e.preventDefault();
-    onDirty(true);
-    window.addEventListener('beforeunload', ask);
-    return () => {
-      onDirty(false);
-      window.removeEventListener('beforeunload', ask);
-    };
-  }, [onDirty, changed, pending]);
+  useUnsaved(changed || pending, onDirty);
 
   useEffect(() => {
     alive.current = true;
@@ -170,7 +131,7 @@ function EntryForm({ view, data, target, onDirty, onDone, onSaved, onReload, onC
     setErrors((e) => ({ ...e, [key]: undefined, ...(key === 'dealerId' && { pharmaId: undefined }) }));
   }
 
-  function done(now: Prescription) {
+  function done(now: Added) {
     onSaved(now);
     onDone();
     if (base) return;
@@ -183,11 +144,13 @@ function EntryForm({ view, data, target, onDirty, onDone, onSaved, onReload, onC
     focusOn(ID.hospital);
   }
 
+  const closed = ENTRY.closed(draft.hospital, `${draft.amount}${FORM.won}`);
+
   /** 다른 사람이 먼저 고쳤다. 최신 것을 받아 치던 것과 견주어 보인다 */
   async function compare(input: PrescriptionInput, message: string) {
     const fresh = await requestPrescriptions(view).catch(() => null);
     if (!alive.current) return;
-    if (fresh?.status === 'confirmed') return onConfirmed(draft);
+    if (fresh?.status === 'confirmed') return onConfirmed(closed);
     const now = fresh?.prescriptions.find((p) => p.id === base?.id);
     // 저장은 되었는데 답이 끊겨 다시 보낸 것이다. 겹친 것이 아니다
     if (now && sameInput(now, input)) return done(now);
@@ -202,7 +165,7 @@ function EntryForm({ view, data, target, onDirty, onDone, onSaved, onReload, onC
 
   async function failed(error: unknown, input: PrescriptionInput) {
     const { code, message } = error instanceof ApiError ? error : { code: '', message: '' };
-    if (code === 'month_confirmed') return onConfirmed(draft);
+    if (code === 'month_confirmed') return onConfirmed(closed);
     if (code === 'prescription_changed') return compare(input, message);
     const field = FIELD_OF[code];
     if (field) {
@@ -319,17 +282,27 @@ function EntryForm({ view, data, target, onDirty, onDone, onSaved, onReload, onC
           </div>
         )}
         {/* 한 줄 자리를 잡아 둔다. 저장할 때마다 칸과 단추가 밀리지 않는다 */}
-        {!base && !notice && <div role="status" className="flex min-h-6 min-w-0 items-center gap-1 text-body-xs text-muted-foreground">
-          {recent ? (
-            <>
-              <CircleCheckIcon aria-hidden="true" className="size-4 shrink-0 text-success" />
-              <span className="min-w-0 truncate text-foreground">{recent.hospital}</span>
-              <span className="shrink-0 text-foreground">{FORM.saved(won(recent.amount), saved.length)}</span>
-            </>
-          ) : (
-            <span className="max-sm:hidden">{FORM.keys}</span>
-          )}
-        </div>}
+        {!base && !notice && (
+          <div role="status" className="flex flex-col gap-1 text-body-xs text-muted-foreground">
+            <div className="flex min-h-6 min-w-0 items-center gap-1">
+              {recent ? (
+                <>
+                  <CircleCheckIcon aria-hidden="true" className="size-4 shrink-0 text-success" />
+                  <span className="min-w-0 truncate text-foreground">{recent.hospital}</span>
+                  <span className="shrink-0 text-foreground">{FORM.saved(won(recent.amount), saved.length)}</span>
+                </>
+              ) : (
+                <span className="max-sm:hidden">{FORM.keys}</span>
+              )}
+            </div>
+            {recent?.duplicate && (
+              <p className="flex gap-1 text-warning">
+                <TriangleAlertIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+                {FORM.duplicate}
+              </p>
+            )}
+          </div>
+        )}
         {/* disabled 로 끄면 누른 키보드 초점이 사라진다. 두 번 눌리는 것은 save 가 막는다 */}
         <button type="submit" aria-disabled={pending} className={cn(primaryButton, 'h-control w-full aria-disabled:cursor-default aria-disabled:bg-primary/70 aria-disabled:delay-150')}>
           {FORM.save}

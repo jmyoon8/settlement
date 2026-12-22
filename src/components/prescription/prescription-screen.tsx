@@ -5,20 +5,24 @@ import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { PlusIcon } from 'lucide-react';
 import { LoadError, LoadingBar } from '@/components/common/load-state';
 import { MonthPicker } from '@/components/common/month-picker';
+import { SearchBox } from '@/components/common/search-box';
 import { ConfirmBadge } from '@/components/common/status-badge';
 import { TopButton } from '@/components/common/top-button';
 import { COPY } from '@/components/copy';
+import { BulkDialog } from '@/components/prescription/bulk-dialog';
 import { ENTRY } from '@/components/prescription/copy';
 import { entriesOf, narrow, readConditions, writeConditions, type Conditions } from '@/components/prescription/entries';
 import { EntryDialog } from '@/components/prescription/entry-dialog';
 import { EntryCards, EntryTable } from '@/components/prescription/entry-list';
 import { usePrescriptions } from '@/components/prescription/use-prescriptions';
-import { SearchBox } from '@/components/settlement/search-box';
 import { card, main, primaryButton, secondaryButton, toolbarButton } from '@/components/styles';
 import { Skeleton } from '@/components/ui/skeleton';
+import { widthKey } from '@/lib/column-width';
 import type { Prescription } from '@/lib/prescription-api';
 import type { EntryView } from '@/lib/routes';
 import { cn } from '@/lib/utils';
+
+const NONE: ReadonlySet<string> = new Set();
 
 /** 처방 담당의 한 달. 달이 바뀌면 새로 만들어진다 */
 export function PrescriptionScreen({ view }: { view: EntryView }) {
@@ -37,10 +41,10 @@ function PrescriptionList({ view, search }: { view: EntryView; search: string })
   const { data, loading, error, reload } = usePrescriptions(view);
   const conditions = readConditions(search);
   const { q, unverified } = conditions;
-  const [target, setTarget] = useState<Prescription | 'new' | null>(null);
-  const [saved, setSaved] = useState<Prescription | null>(null);
-  /** 입력하는 사이에 확정되어 저장하지 못한 처방. 있으면 새 목록이 오기 전에도 읽기만 된다 */
-  const [lost, setLost] = useState<{ hospital: string; amount: string } | null>(null);
+  const [target, setTarget] = useState<Prescription | 'new' | 'bulk' | null>(null);
+  const [savedIds, setSavedIds] = useState<ReadonlySet<string>>(NONE);
+  /** 입력하는 사이에 확정되어 저장하지 못했다는 문장. 있으면 새 목록이 오기 전에도 읽기만 된다 */
+  const [lost, setLost] = useState('');
   const add = useRef<HTMLButtonElement>(null);
   /** 저장하면 목록에서 빠질 줄의 다음 처방. 창을 닫은 뒤 초점이 여기로 간다 */
   const nextId = useRef<string | null>(null);
@@ -49,8 +53,8 @@ function PrescriptionList({ view, search }: { view: EntryView; search: string })
   useEffect(
     () => () => {
       setTarget(null);
-      setSaved(null);
-      setLost(null);
+      setSavedIds(NONE);
+      setLost('');
     },
     [month],
   );
@@ -73,10 +77,15 @@ function PrescriptionList({ view, search }: { view: EntryView; search: string })
   }
 
   function onSaved(now: Prescription) {
-    setSaved(now);
+    setSavedIds(new Set([now.id]));
     // 「미확인만 보기」에서 확인으로 바꾸면 그 줄이 사라진다. 이어서 다음 줄을 고치게 한다
     const at = shown.findIndex((e) => e.id === now.id);
     if (at >= 0 && unverified && now.verified) nextId.current = (shown[at + 1] ?? shown[at - 1])?.id ?? '';
+    reload();
+  }
+
+  function onConfirmed(message: string) {
+    setLost(message);
     reload();
   }
 
@@ -92,11 +101,11 @@ function PrescriptionList({ view, search }: { view: EntryView; search: string })
   const current = data?.month === month;
   const confirmed = !!lost || data?.status === 'confirmed';
   const canEdit = current && !confirmed;
-  const open = (next: Prescription | 'new') => {
-    setSaved(null);
+  const open = (next: Prescription | 'new' | 'bulk') => {
+    setSavedIds(NONE);
     setTarget(next);
   };
-  const list = { entries: shown, savedId: saved?.id, onEdit: confirmed ? undefined : (e: Prescription) => canEdit && open(e) };
+  const list = { entries: shown, savedIds, onEdit: confirmed ? undefined : (e: Prescription) => canEdit && open(e) };
   const left = all.filter((e) => !e.verified).length;
   const found = unverified || !!q;
 
@@ -110,13 +119,13 @@ function PrescriptionList({ view, search }: { view: EntryView; search: string })
       {loading && <LoadingBar />}
 
       <section aria-label={ENTRY.list} className={card}>
-        {/* 좁은 화면의 차례: 언제 → 등록 → 찾기 → 목록. 표가 들어가는 폭에서는 한 줄로 편다 */}
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-3 p-4 pb-2 fits-table:h-14 fits-table:flex-nowrap fits-table:px-6 fits-table:py-0">
+        {/* 좁은 화면의 차례: 언제 → 등록 → 찾기 → 목록. 표가 들어가는 폭에서는 한 줄로 펴고, 글자가 커서 모자라면 단추가 다음 줄로 간다 */}
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-3 p-4 pb-2 fits-table:min-h-14 fits-table:justify-end fits-table:gap-y-2 fits-table:px-6 fits-table:py-2">
           <h2 className="order-3 flex items-center gap-2 text-body-md font-bold whitespace-nowrap fits-table:order-none">
             {data ? <span>처방 {ENTRY.count(shown.length, all.length)}</span> : <Skeleton className="h-5 w-20" />}
             {data && <ConfirmBadge status={confirmed ? 'confirmed' : 'draft'} />}
           </h2>
-          <div className="order-2 flex w-full min-w-0 gap-2 fits-table:order-none fits-table:ml-auto fits-table:w-auto fits-table:flex-1 fits-table:justify-end">
+          <div className="order-2 flex w-full min-w-0 gap-2 fits-table:order-none fits-table:ml-auto fits-table:w-auto fits-table:min-w-68 fits-table:flex-1 fits-table:justify-end">
             <SearchField key={q} q={q} names={names} onSearch={(name) => move({ q: name })} />
             <button
               type="button"
@@ -130,17 +139,22 @@ function PrescriptionList({ view, search }: { view: EntryView; search: string })
           </div>
           <MonthPicker view={view} search={writeConditions(conditions)} className="order-first w-full fits-table:order-none fits-table:w-auto" />
           {!confirmed && (
-            <button ref={add} type="button" disabled={!canEdit} onClick={() => open('new')} className={cn(primaryButton, 'order-1 flex h-control w-full items-center justify-center gap-1 px-4 whitespace-nowrap disabled:bg-primary/70 fits-table:order-none fits-table:h-control-sm fits-table:w-auto fits-table:rounded-md fits-table:px-3 fits-table:text-body-xs')}>
-              <PlusIcon aria-hidden="true" className="size-4" />
-              {ENTRY.add}
-            </button>
+            <div className="order-1 flex w-full gap-2 fits-table:order-none fits-table:w-auto">
+              <button ref={add} type="button" disabled={!canEdit} onClick={() => open('new')} className={cn(primaryButton, 'flex h-control flex-1 items-center justify-center gap-1 px-4 whitespace-nowrap disabled:bg-primary/70 fits-table:h-control-sm fits-table:rounded-md fits-table:px-3 fits-table:text-body-xs')}>
+                <PlusIcon aria-hidden="true" className="size-4" />
+                {ENTRY.add}
+              </button>
+              <button type="button" disabled={!canEdit} onClick={() => open('bulk')} className={cn(toolbarButton, 'h-control rounded-lg border-input disabled:text-muted-foreground fits-table:h-control-sm fits-table:rounded-md')}>
+                {ENTRY.bulk}
+              </button>
+            </div>
           )}
         </div>
         {found && <Applied text={[q && COPY.search.desc(q), unverified && ENTRY.verifiedText(false)].filter(Boolean).join(' · ')} onReset={() => move({ q: '', unverified: false })} />}
         {confirmed && <p className="border-t px-4 py-3 text-muted-foreground fits-table:px-6">{ENTRY.readOnly(data?.confirmedAt)}</p>}
         {lost && (
           <p role="alert" className="px-4 pb-3 text-destructive fits-table:px-6">
-            {ENTRY.closed(lost.hospital, `${lost.amount}원`)}
+            {lost}
           </p>
         )}
         {error && (
@@ -161,7 +175,7 @@ function PrescriptionList({ view, search }: { view: EntryView; search: string })
         ) : (
           <>
             <div className="hidden border-t fits-table:block">
-              <EntryTable {...list} />
+              <EntryTable {...list} widthKey={widthKey('prescriptions', view)} />
             </div>
             <div className="sm:overflow-hidden sm:rounded-b-xl fits-table:hidden">
               <EntryCards {...list} />
@@ -173,15 +187,24 @@ function PrescriptionList({ view, search }: { view: EntryView; search: string })
       <EntryDialog
         view={view}
         data={data}
-        target={target}
+        target={target === 'bulk' ? null : target}
         onClose={() => setTarget(null)}
         onSaved={onSaved}
         onReload={reload}
-        onConfirmed={(what) => {
-          setLost(what);
+        onConfirmed={onConfirmed}
+        finalFocus={finalFocus}
+      />
+      <BulkDialog
+        view={view}
+        data={data}
+        open={target === 'bulk'}
+        onClose={() => setTarget(null)}
+        onSaved={(ids) => {
+          setSavedIds(new Set(ids));
           reload();
         }}
-        finalFocus={finalFocus}
+        onReload={reload}
+        onConfirmed={onConfirmed}
       />
       <TopButton className="fits-table:hidden" />
     </main>
@@ -194,8 +217,7 @@ function SearchField({ q, names, onSearch }: { q: string; names: { label: string
   const [typed, setTyped] = useState<string | null>(null);
   return (
     <SearchBox
-      // role 은 딜러의 큰 글자를 고르는 데에만 쓰인다. 처방 담당은 보통 크기라 딜러가 아닌 역할이면 같다
-      role="viewer"
+      role="prescriber"
       cols="few"
       label={ENTRY.search}
       value={typed ?? q}

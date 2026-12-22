@@ -89,7 +89,7 @@ function totalSteps(view: SettlementView): BasisStep[] {
   const focus = focusOf(role);
   // 지급 기준을 볼 수 있는 역할에게만, 금액이 몇 건에서 나왔는지 알린다
   const met = fields.includes('thresholdMet') ? [{ label: `${fieldLabel('thresholdMet', role)} 충족`, text: `${rows.filter((r) => r.thresholdMet === true).length}건` }] : [];
-  const terms = (key: string) => (key === 'prescriptionAmount' ? [] : key === 'companyMargin' ? amounts(view, ['received', 'payout']).map(({ label, text }) => ({ label, text })) : met);
+  const terms = (key: string) => (key === 'prescriptionAmount' || key === 'excludedAmount' ? [] : key === 'companyMargin' ? amounts(view, ['received', 'payout']).map(({ label, text }) => ({ label, text })) : met);
   return amounts(view, [...MONEY_FIELDS.filter((f) => f !== focus), focus]).map(({ key, label, text }) => ({ label, result: text, op: '−', terms: terms(key) }));
 }
 

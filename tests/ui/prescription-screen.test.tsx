@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import type { InternalAxiosRequestConfig } from 'axios';
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useSyncExternalStore, type ComponentProps } from 'react';
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest';
@@ -12,7 +12,7 @@ import { PrescriptionScreen } from '@/components/prescription/prescription-scree
 import { forgetPrescriptions } from '@/components/prescription/use-prescriptions';
 import { api } from '@/lib/api';
 import { answer } from '../../src/server/answer.ts';
-import { editPrescription, getPrescriptions, postPrescription } from '../../src/server/prescriptions.ts';
+import { editPrescription, getPrescriptions, postPrescription, postPrescriptions } from '../../src/server/prescriptions.ts';
 import { confirm, listMonths } from '../../src/server/store.ts';
 import type { openDb as OpenDb } from '../db.ts';
 import { accountOf, MONTH, smallData } from '../fixtures.ts';
@@ -70,6 +70,7 @@ beforeEach(async () => {
   hold = null;
   forgetPrescriptions();
   window.sessionStorage.clear();
+  window.localStorage.clear();
   window.history.replaceState(null, '', `/prescriber/${DEC}`);
   const real = History.prototype.pushState;
   vi.spyOn(window.history, 'pushState').mockImplementation((...args) => {
@@ -83,6 +84,7 @@ beforeEach(async () => {
     sent.push({ method, url, body });
     const res = await answer(quiet, async () => {
       if (kind === 'months') return { status: 200, headers: { 'x-viewer': 'prescriber' }, body: JSON.stringify({ months: await listMonths(db.pool) }) };
+      if (id === 'bulk') return postPrescriptions(month, body, me, NOW, db.pool);
       if (method === 'post') return postPrescription(month, body, me, NOW, db.pool);
       if (method === 'put') return editPrescription(month, decodeURIComponent(id), body, me, db.pool);
       return getPrescriptions(month, me, db.pool);
@@ -402,4 +404,202 @@ test('머리줄: 이름, 글자 크기, 로그아웃만 있고 정산 탭과 알
   expect(screen.getAllByRole('button').map((b) => b.getAttribute('aria-label') ?? b.textContent)).toEqual(['글자 크게글자 작게', '로그아웃']);
   expect(screen.queryByRole('navigation')).toBeNull();
   expect(screen.getAllByRole('link').map((a) => a.getAttribute('href'))).toEqual([`/prescriber/${DEC}`]);
+});
+
+// 엑셀 붙여 넣기
+
+type Bulk = { items: { requestId: string; hospital: string }[] };
+const bulkOf = (at: number) => (writes()[at]!.body as Bulk).items;
+const area = () => screen.getByLabelText<HTMLTextAreaElement>('엑셀에서 복사한 표');
+const paste = async (user: ReturnType<typeof userEvent.setup>, ...lines: string[]) => {
+  if (!screen.queryByRole('dialog')) {
+    await user.click(screen.getByRole('button', { name: '엑셀 붙여 넣기' }));
+    await screen.findByRole('dialog', { name: '엑셀 붙여 넣기' });
+  }
+  await user.clear(area());
+  await user.click(area());
+  await user.paste(lines.join('\n'));
+};
+const row = (hospital: string, { dealer = '홍길동', pharma = '알파제약', amount = '1,200,000', verified = '확인' } = {}) => [dealer, pharma, hospital, amount, verified].join('\t');
+const HEAD = '딜러\t제약사\t거래처\t처방 금액\t확인 여부';
+const tableText = (name: RegExp) => screen.getByRole('table', { name }).textContent ?? '';
+const press = (name: string | RegExp) => screen.getByRole('button', { name });
+
+test('붙여 넣기: 저장 전에 미리 보고, 틀린 줄은 몇째 줄이 왜 틀렸는지 알리고, 맞는 줄만 저장한다', async () => {
+  const user = await show();
+  await paste(user, HEAD, row('새길의원'), row('바다약국', { dealer: '홍길똥' }), row('큰산의원', { amount: '12.5' }), row('하늘의원', { verified: '' }));
+  expect(writes()).toEqual([]);
+  expect(tableText(/^고칠 줄 2줄/)).toContain('3번째 줄: 등록된 딜러가 아닙니다');
+  expect(tableText(/^고칠 줄 2줄/)).toContain('4번째 줄: 처방 금액은 천억 원을 넘지 않는 원 단위 정수로');
+  expect(tableText(/^저장할 처방 2건/)).toMatch(/2홍길동알파제약새길의원1,200,000원확인5홍길동알파제약하늘의원1,200,000원미확인/);
+  await user.click(press('맞는 2건만 저장'));
+  const done = await screen.findByText('2건을 저장했습니다. 2줄은 저장하지 않았습니다');
+  expect(document.activeElement).toBe(done);
+  expect(bulkOf(0).map((i) => i.hospital)).toEqual(['새길의원', '하늘의원']);
+  expect((await stored()).map((p) => [p.hospital, p.verified]).sort()).toEqual([['새길의원', true], ['하늘의원', false]]);
+  await count('2건');
+
+  // 고치러 돌아가면 저장된 줄은 없다. 또 보내지 않는다
+  await user.click(press('저장하지 않은 2줄 고치기'));
+  expect(document.activeElement).toBe(area());
+  expect(area().value).toBe([row('바다약국', { dealer: '홍길똥' }), row('큰산의원', { amount: '12.5' })].join('\n'));
+  await paste(user, row('바다약국'), row('큰산의원', { amount: '125' }));
+  await user.click(press('2건 저장'));
+  await screen.findByText('2건을 저장했습니다');
+  expect(bulkOf(1).map((i) => i.hospital)).toEqual(['바다약국', '큰산의원']);
+  expect((await stored()).length).toBe(4);
+  // 다 저장했으면 묻지 않고 닫힌다
+  await user.keyboard('{Escape}');
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+});
+
+test('붙여 넣기: 서버가 거절한 줄은 까닭과 함께 남고, 고친 줄만 다시 보낸다. 수수료율은 말하지 않는다', async () => {
+  const user = await show();
+  const refused = row('바다약국', { dealer: '임꺽정', pharma: '베타약품' });
+  await paste(user, row('새길의원'), refused);
+  await user.click(press('2건 저장'));
+  await screen.findByText('1건을 저장했습니다. 1줄은 저장하지 않았습니다');
+  expect(tableText(/^저장하지 않은 줄 1줄/)).toContain('2번째 줄: 선택한 딜러와 제약사로는 처방을 저장할 수 없습니다');
+  await user.click(press('저장하지 않은 1줄 고치기'));
+  expect([area().value, tableText(/^고칠 줄 1줄/).includes('1번째 줄: 선택한 딜러와 제약사로는')]).toEqual([refused, true]);
+  // 고치지 않은 줄은 보내지 않는다
+  await user.click(press('저장'));
+  expect(writes().length).toBe(1);
+  await paste(user, row('바다약국', { dealer: '임꺽정' }));
+  await user.click(press('1건 저장'));
+  await screen.findByText('1건을 저장했습니다');
+  expect((await stored()).length).toBe(2);
+  expect(text()).not.toMatch(/율|계약/);
+});
+
+test('붙여 넣기: 답이 끊기면 글을 잠그고, 다시 보내도 같은 번호라 처방은 한 번만 들어간다', async () => {
+  const user = await show();
+  await paste(user, row('새길의원'), row('바다약국'));
+  loseReply = true;
+  await user.click(press('2건 저장'));
+  expect((await screen.findByRole('alert')).textContent).toContain('저장되었는지 확인하지 못했습니다');
+  // 글을 바꾸면 이미 저장된 줄이 새 번호로 또 들어간다
+  expect(area().readOnly).toBe(true);
+  loseReply = false;
+  await user.click(press('2건 저장'));
+  await screen.findByText('2건을 저장했습니다');
+  expect(bulkOf(1)).toEqual(bulkOf(0));
+  expect(new Set(bulkOf(0).map((i) => i.requestId)).size).toBe(2);
+  expect((await stored()).length).toBe(2);
+});
+
+test('붙여 넣기: 답이 오기 전에 여러 번 눌러도 한 번만 보낸다', async () => {
+  let release = quiet;
+  hold = new Promise((r) => (release = r));
+  const user = await show();
+  await paste(user, row('새길의원'));
+  await user.dblClick(press('1건 저장'));
+  expect(writes().length).toBe(1);
+  release();
+  await screen.findByText('1건을 저장했습니다');
+  expect((await stored()).length).toBe(1);
+});
+
+test('붙여 넣기: 이미 같은 처방이 있던 줄을 알린다', async () => {
+  await put({ amount: 1_200_000, verified: true });
+  const user = await show();
+  await paste(user, row('새길의원'), row('하늘의원'));
+  await user.click(press('2건 저장'));
+  await screen.findByText('2건을 저장했습니다');
+  expect(tableText(/^같은 처방이 또 있는 줄 1줄/)).toMatch(/2홍길동알파제약하늘의원/);
+  expect((await stored()).length).toBe(3);
+});
+
+test('붙여 넣기: 500건을 넘으면 보내지 않고 나누라고 알린다', async () => {
+  const user = await show();
+  await paste(user);
+  fireEvent.change(area(), { target: { value: Array.from({ length: 501 }, (_, i) => row(`의원${i}`)).join('\n') } });
+  expect(text()).toContain('한 번에 500건까지 저장할 수 있습니다. 지금 501건');
+  await user.click(press('저장'));
+  expect(writes()).toEqual([]);
+});
+
+test('붙여 넣기: 붙여 넣는 사이에 확정되면 저장되지 않았다고 알리고, 확정한 달에는 단추가 없다', async () => {
+  await put({ verified: true, amount: 2_000_000 }, '2026-07');
+  const user = await show('2026-07');
+  await paste(user, row('새길의원'), row('바다약국'));
+  await confirm('2026-07', NOW, db.pool);
+  await user.click(press('2건 저장'));
+  expect((await screen.findByRole('alert')).textContent).toContain('붙여 넣은 처방 2건은 저장되지 않았습니다');
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(screen.queryByRole('button', { name: /처방 등록|엑셀 붙여 넣기/ })).toBeNull();
+  expect((await stored('2026-07')).length).toBe(1);
+});
+
+test('한 건 등록: 같은 처방이 이미 있으면 저장했다고 하면서 함께 알린다', async () => {
+  await put({ amount: 1_200_000 });
+  const user = await show();
+  await openNew(user);
+  await fill(user, '하늘의원');
+  await user.keyboard('{Enter}');
+  await screen.findByText(/이번에 1건/);
+  expect(text()).toContain('모두 같은 처방이 이 달에 또 있습니다');
+  await user.keyboard('바다약국{Enter}30000{Enter}');
+  await screen.findByText(/이번에 2건/);
+  expect(text()).not.toContain('모두 같은 처방이 이 달에 또 있습니다');
+});
+
+// 브라우저 뒤로 가기
+
+const back = () => act(async () => {
+  const gone = new Promise((r) => window.addEventListener('popstate', r, { once: true }));
+  window.history.back();
+  await gone;
+});
+/** 창이 넣은 방문 기록이 빠졌는지. 표시해 둔 기록으로 돌아와 있어야 한다 */
+const mark = () => window.history.replaceState('목록', '', window.location.href);
+const atList = () => waitFor(() => expect(window.history.state).toBe('목록'));
+
+test('뒤로 가기: 적은 것이 있으면 닫기와 같이 묻고, 계속하면 남고, 또 뒤로 가도 묻는다', async () => {
+  const user = await show();
+  mark();
+  await openNew(user);
+  await user.click(box('거래처'));
+  await user.keyboard('새길의원{Enter}');
+  await back();
+  await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: '계속 입력' }));
+  await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+  expect(box('거래처').value).toBe('새길의원');
+  await back();
+  await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: '저장하지 않고 닫기' }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  await atList();
+});
+
+test('뒤로 가기: 적은 것이 없으면 창만 닫히고, 닫기로 닫아도 방문 기록이 남지 않는다. 붙여 넣기 창도 같다', async () => {
+  const user = await show();
+  mark();
+  await openNew(user);
+  await back();
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  await atList();
+  await openNew(user);
+  await user.click(press('닫기'));
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  await atList();
+  await paste(user, row('새길의원'));
+  await back();
+  await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: '계속 입력' }));
+  expect(area().value).toBe(row('새길의원'));
+});
+
+test('칸 너비: 정산 표와 따로 저장하고, 확정한 달에서도 같은 너비로 보인다', async () => {
+  vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(1600);
+  await put({ verified: true, amount: 2_000_000 }, '2026-06');
+  await show('2026-06');
+  const cols = () => [...document.querySelectorAll('col')].map((col) => Math.round((parseFloat(col.style.width) / 100) * 1600));
+  const before = cols();
+  fireEvent.keyDown(screen.getByRole('separator', { name: '거래처 칸 너비' }), { key: 'ArrowRight' });
+  const after = cols();
+  expect(after.map((w, i) => w - before[i]!)).toEqual([0, 0, 8, -8, 0, 0]);
+  expect(Object.keys(window.localStorage)).toEqual(['settlement-columns:prescriptions:prescriber']);
+  cleanup();
+  await confirm('2026-06', NOW, db.pool);
+  await show('2026-06');
+  expect(cols()).toEqual(after);
 });

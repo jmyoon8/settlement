@@ -1,7 +1,7 @@
 import { ChevronDownIcon, ChevronUpIcon } from 'lucide-react';
 import type { RefObject } from 'react';
 import { COPY } from '@/components/copy';
-import { usePages } from '@/components/settlement/use-pages';
+import { usePages } from '@/components/common/use-pages';
 import { cn } from '@/lib/utils';
 
 /** 한 번에 보이는 번호의 수. 표가 가장 낮을 때(24rem)도 화살표 둘과 함께 들어간다 */

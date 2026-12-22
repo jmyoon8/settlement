@@ -1,13 +1,13 @@
 'use client';
 
-import { useRef, type ReactNode } from 'react';
+import { useRef } from 'react';
 import { ArrowDownIcon, ArrowUpIcon } from 'lucide-react';
-import { ColumnHandles, fitWidth, type HandleColumn } from '@/components/common/column-handles';
+import { ColumnHandles, NumberBlock, type HandleColumn } from '@/components/common/column-handles';
+import { Clip, Hint } from '@/components/common/hint';
 import { Money } from '@/components/common/money';
+import { ListPager } from '@/components/common/pager';
 import { COPY, HELP } from '@/components/copy';
 import { alignOf, cellOf, isZero, NUMERIC, shownColumns, Threshold, type ListProps } from '@/components/settlement/cells';
-import { Clip, Hint } from '@/components/settlement/hint';
-import { ListPager } from '@/components/settlement/pager';
 import { TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import type { Cell, Row } from '@/lib/settlement-api';
 import { nextSort, type Sort } from '@/lib/sort';
@@ -47,13 +47,6 @@ function widthsOf(cols: Cell[], rows: Row[], totals: Record<string, number>, foc
   // 남는 폭을 주지 않아야 글자의 끝이 도구줄의 마지막 단추와 맞는다
   return [...columns, { key: 'detail', label: COPY.detail, width: 3, min: 3, grow: 0 }];
 }
-
-/** 숫자는 칸 가운데에 둔 덩어리 안에서 오른쪽에 맞춘다. 가운데에 서면서도 자릿수와 「원」이 위아래로 맞는다 */
-const NumberBlock = ({ of, children }: { of: string; children: ReactNode }) => (
-  <span style={{ width: fitWidth(of) }} className="inline-block text-right whitespace-nowrap">
-    {children}
-  </span>
-);
 
 /**
  * 네 역할이 모두 쓰는 표 하나. 칸과 차례는 API 의 columns 그대로이고, 응답에 없는 칸은 만들지 않는다.

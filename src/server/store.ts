@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import type { Pool, PoolClient } from 'pg';
 import { AppError } from '../domain/errors.ts';
-import { checkSnapshot, confirmMonth, deepFreeze, isMonth, settleMonth } from '../domain/settle.ts';
+import { checkSnapshot, confirmMonth, deepFreeze, isAmount, isMonth, settleMonth } from '../domain/settle.ts';
 import type { Dataset, Settlement, SettlementRow } from '../domain/types.ts';
 import { monthAt } from '../views/format.ts';
 import { appPool, SNAPSHOT, transaction, WRITE } from './db.ts';
@@ -45,11 +45,11 @@ export function settleOnce(data: Dataset, month: string): Settlement {
 const versions = new WeakMap<Dataset, string>();
 
 /**
- * 그 달의 확정에 드는 자료의 판. 대표가 화면에서 본 것과 확정할 때의 것이 같은지 견준다. 율과 확인하지 않은 처방까지 들어 있어 대표에게만 준다.
+ * 그 달의 확정에 드는 자료의 판. 대표가 화면에서 본 것과 확정할 때의 것이 같은지 견준다. 율과 확인하지 않은 처방까지 들어 있어 대표에게만 준다. 최소 정산 금액도 이 달까지 시작한 것만 들어 있다.
  * data_version 을 쓰지 않는 것은, 다른 달에 처방을 넣기만 해도 바뀌어 확정이 헛되이 거절되기 때문이다.
  */
 export function monthVersion(data: Dataset): string {
-  const version = versions.get(data) ?? createHash('sha256').update(JSON.stringify([data.pharmas, data.dealers, data.prescriptions])).digest('base64url');
+  const version = versions.get(data) ?? createHash('sha256').update(JSON.stringify([data.pharmas, data.dealers, data.prescriptions, data.minimums])).digest('base64url');
   if (Object.isFrozen(data)) versions.set(data, version);
   return version;
 }
@@ -88,6 +88,20 @@ export async function confirm(month: string, at: Date, pool = appPool(), seen?: 
   });
 }
 
+/** 제약사의 최소 정산 금액을 그 달부터 바꾸고 제약사 이름을 돌려준다. 같은 달에 정한 것이 있으면 고친다. 확정한 달부터 바꿀 수는 없다 */
+export function setMinimum(pharmaId: string, from: string, amount: number, pool = appPool()): Promise<string> {
+  return transaction(pool, WRITE, async (client) => {
+    await lockData(client);
+    const pharma = (await client.query<{ name: string }>('SELECT name FROM pharmas WHERE id = $1', [pharmaId])).rows[0];
+    if (!pharma) throw new AppError('pharma_invalid');
+    if (!isMonth(from)) throw new AppError('month_invalid');
+    if (!isAmount(amount)) throw new AppError('minimum_invalid');
+    if ((await client.query('SELECT FROM confirmed_settlements WHERE month = $1', [from])).rowCount) throw new AppError('month_confirmed');
+    await client.query('INSERT INTO pharma_minimums (pharma_id, from_month, amount) VALUES ($1, $2, $3) ON CONFLICT (pharma_id, from_month) DO UPDATE SET amount = excluded.amount', [pharmaId, from, amount]);
+    return pharma.name;
+  });
+}
+
 /** 쓰기 전에 잠근다. 다른 쓰기나 확정이 끝날 때까지 여기서 기다린다 */
 export const lockData = (client: PoolClient) => versionOf(client, 'SELECT version FROM data_version FOR UPDATE');
 
@@ -103,19 +117,21 @@ export async function readMonth(client: PoolClient, month: string): Promise<Data
     `SELECT d.id, d.name, d.kind, coalesce(jsonb_object_agg(r.pharma_id, r.rate_bp) FILTER (WHERE r.pharma_id IS NOT NULL), '{}') AS rates
      FROM dealers d LEFT JOIN dealer_rates r ON r.dealer_id = d.id GROUP BY d.id ORDER BY d.id`,
   );
+  const minimums = await client.query<NonNullable<Dataset['minimums']>[number]>('SELECT pharma_id AS "pharmaId", from_month AS "from", amount FROM pharma_minimums WHERE from_month <= $1 ORDER BY pharma_id, from_month', [month]);
   const snapshot = await readSnapshot(client, month);
   // 확정한 달은 사본만 쓴다
   const prescriptions = snapshot
     ? []
     : (await client.query<Dataset['prescriptions'][number]>('SELECT id, month, dealer_id AS "dealerId", hospital, pharma_id AS "pharmaId", amount, verified FROM prescriptions WHERE month = $1 ORDER BY id', [month])).rows;
-  return { pharmas: pharmas.rows, dealers: dealers.rows, prescriptions, confirmed: snapshot ? { [month]: snapshot } : {} };
+  return { pharmas: pharmas.rows, dealers: dealers.rows, minimums: minimums.rows, prescriptions, confirmed: snapshot ? { [month]: snapshot } : {} };
 }
 
 async function readSnapshot(client: PoolClient, month: string): Promise<Settlement | undefined> {
   const head = (await client.query<{ confirmedAt: Date }>('SELECT confirmed_at AS "confirmedAt" FROM confirmed_settlements WHERE month = $1', [month])).rows[0];
   if (!head) return undefined;
   const { rows } = await client.query<SettlementRow>(
-    `SELECT dealer_id AS "dealerId", dealer_name AS "dealerName", pharma_name AS "pharmaName", hospitals, prescription_amount AS "prescriptionAmount", threshold_met AS "thresholdMet",
+    `SELECT dealer_id AS "dealerId", dealer_name AS "dealerName", pharma_name AS "pharmaName", hospitals, prescription_amount AS "prescriptionAmount",
+       excluded_amount AS "excludedAmount", minimum_amount AS "minimumAmount", excluded_hospitals AS "excludedHospitals", threshold_met AS "thresholdMet",
        received_rate_bp AS "receivedRateBp", received, dealer_rate_bp AS "dealerRateBp", payout, company_margin AS "companyMargin"
      FROM confirmed_rows WHERE month = $1 ORDER BY position`,
     [month],
@@ -130,10 +146,10 @@ async function readSnapshot(client: PoolClient, month: string): Promise<Settleme
 /** 줄을 먼저 넣는다. 머리를 넣으면 그 달이 잠겨 줄을 더할 수 없다 */
 export async function insertSnapshot(client: PoolClient, { month, confirmedAt, rows }: Settlement) {
   await client.query(
-    `INSERT INTO confirmed_rows (month, position, dealer_id, dealer_name, pharma_name, hospitals, prescription_amount, threshold_met, received_rate_bp, received, dealer_rate_bp, payout, company_margin)
-     SELECT $1, position, "dealerId", "dealerName", "pharmaName", hospitals, "prescriptionAmount", "thresholdMet", "receivedRateBp", received, "dealerRateBp", payout, "companyMargin"
+    `INSERT INTO confirmed_rows (month, position, dealer_id, dealer_name, pharma_name, hospitals, prescription_amount, threshold_met, received_rate_bp, received, dealer_rate_bp, payout, company_margin, excluded_amount, minimum_amount, excluded_hospitals)
+     SELECT $1, position, "dealerId", "dealerName", "pharmaName", hospitals, "prescriptionAmount", "thresholdMet", "receivedRateBp", received, "dealerRateBp", payout, "companyMargin", "excludedAmount", "minimumAmount", "excludedHospitals"
      FROM jsonb_to_recordset($2) AS r (position integer, "dealerId" text, "dealerName" text, "pharmaName" text, hospitals text[], "prescriptionAmount" bigint, "thresholdMet" boolean,
-       "receivedRateBp" integer, received bigint, "dealerRateBp" integer, payout bigint, "companyMargin" bigint)`,
+       "receivedRateBp" integer, received bigint, "dealerRateBp" integer, payout bigint, "companyMargin" bigint, "excludedAmount" bigint, "minimumAmount" bigint, "excludedHospitals" text[])`,
     [month, JSON.stringify(rows.map((row, position) => ({ ...row, position })))],
   );
   await client.query('INSERT INTO confirmed_settlements (month, confirmed_at) VALUES ($1, $2)', [month, confirmedAt]);

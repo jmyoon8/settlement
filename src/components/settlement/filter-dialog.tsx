@@ -2,9 +2,9 @@
 
 import { useState, type ReactNode } from 'react';
 import { CheckIcon } from 'lucide-react';
+import { CloseButton } from '@/components/common/close-button';
 import { COPY } from '@/components/copy';
 import { shownColumns } from '@/components/settlement/cells';
-import { CloseButton } from '@/components/settlement/close-button';
 import { primaryButton, secondaryButton, toolbarButton } from '@/components/styles';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import type { View } from '@/lib/routes';

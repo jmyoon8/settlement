@@ -31,6 +31,9 @@ const FIELD_POLICY: { readonly [F in Field]: Readonly<Record<Role, boolean>> } =
   pharmaName: { owner: true, accountant: true, viewer: true, dealer: true },
   hospitals: { owner: true, accountant: true, viewer: false, dealer: true },
   prescriptionAmount: { owner: true, accountant: true, viewer: false, dealer: true },
+  excludedAmount: { owner: true, accountant: true, viewer: false, dealer: true },
+  minimumAmount: { owner: true, accountant: true, viewer: false, dealer: true },
+  excludedHospitals: { owner: true, accountant: true, viewer: false, dealer: true },
   thresholdMet: { owner: true, accountant: true, viewer: false, dealer: true },
   receivedRateBp: { owner: true, accountant: true, viewer: false, dealer: false },
   received: { owner: true, accountant: true, viewer: false, dealer: false },
@@ -43,10 +46,15 @@ const POLICY_FIELDS = Object.keys(FIELD_POLICY) as Field[];
 
 export const visibleFields = (role: Role): Field[] => POLICY_FIELDS.filter((f) => FIELD_POLICY[f][role]);
 
+/** 계산 근거에만 쓰는 칸. 줄에는 싣지만 표와 CSV 의 칸으로 늘어놓지 않는다 */
+const BASIS_ONLY: readonly Field[] = ['minimumAmount', 'excludedHospitals'];
+/** 없는 달이 있는 칸. 보이는 줄에 하나도 없으면 칸도 없다 */
+const SOMETIMES: readonly Field[] = ['excludedAmount', ...BASIS_ONLY];
+
 /** 보는 사람에게 나가는 한 줄 — 볼 수 있는 칸만 있다 */
 export type VisibleRow = Partial<SettlementRow>;
 
-export const MONEY_FIELDS = ['prescriptionAmount', 'received', 'payout', 'companyMargin'] as const satisfies readonly Field[];
+export const MONEY_FIELDS = ['prescriptionAmount', 'excludedAmount', 'received', 'payout', 'companyMargin'] as const satisfies readonly Field[];
 export type MoneyField = (typeof MONEY_FIELDS)[number];
 
 export interface SettlementView {
@@ -54,6 +62,7 @@ export interface SettlementView {
   status: Settlement['status'];
   confirmedAt?: string;
   role: Role;
+  /** 표와 CSV 의 칸. 줄에는 계산 근거에만 쓰는 칸이 더 있을 수 있다 */
   fields: Field[];
   rows: VisibleRow[];
   /** 볼 수 있는 돈 칸만 합친다 — 숨긴 칸의 합계는 만들지도 않는다 */
@@ -65,9 +74,10 @@ export interface SettlementView {
  * 가리기 전 정산을 출력 쪽에 넘기는 길이 없어서, 숨긴 값은 어떤 출력에도 실릴 수 없다.
  */
 export function project(settlement: Settlement, viewer: Viewer): SettlementView {
-  const fields = visibleFields(viewer.role);
   const mine = viewer.role === 'dealer' ? settlement.rows.filter((r) => r.dealerId === viewer.dealerId) : settlement.rows;
-  const rows = mine.map((row) => pick(row, fields));
+  const allowed = visibleFields(viewer.role).filter((f) => !SOMETIMES.includes(f) || mine.some((r) => r[f] !== undefined));
+  const fields = allowed.filter((f) => !BASIS_ONLY.includes(f));
+  const rows = mine.map((row) => pick(row, allowed));
   const totals: Partial<Record<MoneyField, number>> = {};
   for (const field of MONEY_FIELDS) {
     if (!fields.includes(field)) continue;

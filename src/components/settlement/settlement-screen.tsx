@@ -3,6 +3,7 @@
 import { useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useRef, useState } from 'react';
 import { ChevronRightIcon, DownloadIcon } from 'lucide-react';
+import { Hint } from '@/components/common/hint';
 import { LoadError, LoadStatus } from '@/components/common/load-state';
 import { Money } from '@/components/common/money';
 import { MonthPicker } from '@/components/common/month-picker';
@@ -14,8 +15,7 @@ import { rowKey } from '@/components/settlement/cells';
 import { ConfirmDialog } from '@/components/settlement/confirm-dialog';
 import { DetailDialog } from '@/components/settlement/detail-dialog';
 import { FilterDialog } from '@/components/settlement/filter-dialog';
-import { Hint } from '@/components/settlement/hint';
-import { SearchField } from '@/components/settlement/search-box';
+import { SearchField } from '@/components/settlement/search-field';
 import { SettlementCards } from '@/components/settlement/settlement-cards';
 import { SettlementTable } from '@/components/settlement/settlement-table';
 import { useConfirm } from '@/components/settlement/use-confirm';

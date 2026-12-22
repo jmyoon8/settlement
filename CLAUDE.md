@@ -128,7 +128,7 @@ Next.js 16(App Router, Cache Components 켜짐) · React 19 · TypeScript strict
 - 화살표는 아래로만 간다. 안쪽은 바깥쪽을 가져오지 않는다. 어기면 ESLint 가 막는다.
 - 화면은 `src/views/format.ts` 의 글자 함수만 함께 쓴다. `server` 와 `domain` 은 가져오지 않는다.
 - 자료 흐름: `loadMonth → settleOnce(settleMonth) → narrow(볼 수 있는 칸으로만 거름) → project(역할로 가림) → JSON·CSV·알림`. 화면은 금액을 더하거나 묶지 않는다. `project()` 를 거치지 않은 값은 어디에도 내보내지 않는다.
-- `src/components/` 는 화면마다 폴더(`layout`·`login`·`dashboard`·`settlement`)를 두고, 두 폴더 이상이 쓰는 부품과 훅만 `common/` 에 모은다. 문구는 `copy.ts`, 함께 쓰는 클래스는 `styles.ts`, `ui/` 는 shadcn 원본이다. `src/lib/` 에는 화면이 쓰는 순수 함수를 둔다: 주소 규칙, 목록 조건, 계정, API 부르기(axios 는 `api.ts` 에서만), 정렬, 글자 크기.
+- `src/components/` 는 화면마다 폴더(`layout`·`login`·`dashboard`·`settlement`·`prescription`)를 두고, 두 폴더 이상이 쓰는 부품과 훅만 `common/` 에 모은다. 문구는 `copy.ts`, 함께 쓰는 클래스는 `styles.ts`, `ui/` 는 shadcn 원본이다. `src/lib/` 에는 화면이 쓰는 순수 함수를 둔다: 주소 규칙, 목록 조건, 계정, API 부르기(axios 는 `api.ts` 에서만), 정렬, 글자 크기.
 - 문서는 `문서/`, 화면 기준과 작업 기록은 `docs/` 에 둔다. 동작이나 구조를 바꾸면 같은 커밋에서 이 둘과 실행계획의 체크리스트·10절도 맞춘다.
 - 자료는 PostgreSQL 에 있다. 표·제약 조건·확정한 달을 지키는 트리거는 `db/migrations/번호_이름.sql` 이고, 이미 돌린 파일은 고치지 말고 새 번호로 더한다. `data/seed.json` 과 `data/confirmed.json` 은 `db:setup` 이 빈 DB 에 넣는 예시 원본이다(손으로 고치지 않는다).
 - 접속 정보는 `.env.local` 의 `DATABASE_URL`(앱)과 `TEST_DATABASE_URL`(시험)에, 토큰의 서명 열쇠는 `JWT_SECRET` 에만 둔다. 읽거나 찍지 않는다.

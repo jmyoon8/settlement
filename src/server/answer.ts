@@ -67,13 +67,26 @@ export function checkOrigin({ headers, url }: Request) {
   if (origin !== null && (!URL.canParse(origin) || new URL(origin).host !== host)) throw new AppError('origin_invalid');
 }
 
-/** 쓰기 요청의 본문. 보낸 곳을 먼저 보고, 폼으로는 보낼 수 없는 JSON 만 받는다 */
-export async function bodyOf(request: Request): Promise<unknown> {
+/** 쓰기 요청의 본문. 보낸 곳을 먼저 보고, 폼으로는 보낼 수 없는 JSON 만 받는다. limit 은 본문의 상한(바이트)이다 */
+export async function bodyOf(request: Request, limit = Infinity): Promise<unknown> {
   checkOrigin(request);
   if (request.headers.get('content-type')?.split(';')[0]?.trim().toLowerCase() !== 'application/json') throw new AppError('json_required');
-  return request.json().catch(() => {
-    throw new AppError('body_invalid');
-  });
+  try {
+    // 알려 준 크기(content-length)를 믿지 않고, 받으면서 세어 넘으면 그만 받는다
+    let size = 0;
+    const counted = request.body?.pipeThrough(
+      new TransformStream<Uint8Array, Uint8Array>({
+        transform(chunk, out) {
+          size += chunk.length;
+          if (size > limit) throw new AppError('body_too_large');
+          out.enqueue(chunk);
+        },
+      }),
+    );
+    return await new Response(counted ?? null).json();
+  } catch (error) {
+    throw error instanceof AppError ? error : new AppError('body_invalid');
+  }
 }
 
 /** 본문의 칸. 아는 칸만 있어야 한다. 모르는 칸을 조용히 버리면 보낸 쪽은 저장된 줄 안다 */
