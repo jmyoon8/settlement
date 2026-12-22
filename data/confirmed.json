@@ -1,0 +1,145 @@
+{
+  "2026-10": {
+    "month": "2026-10",
+    "status": "confirmed",
+    "rows": [
+      {
+        "dealerId": "d-01",
+        "dealerName": "김민수",
+        "pharmaName": "누리바이오",
+        "hospitals": [
+          "서울연세내과"
+        ],
+        "prescriptionAmount": 3300000,
+        "thresholdMet": false,
+        "receivedRateBp": 3800,
+        "received": 0,
+        "dealerRateBp": 2500,
+        "payout": 0,
+        "companyMargin": 0
+      },
+      {
+        "dealerId": "d-01",
+        "dealerName": "김민수",
+        "pharmaName": "다온약품",
+        "hospitals": [
+          "강남튼튼정형외과"
+        ],
+        "prescriptionAmount": 780000,
+        "thresholdMet": false,
+        "receivedRateBp": 5200,
+        "received": 0,
+        "dealerRateBp": 3500,
+        "payout": 0,
+        "companyMargin": 0
+      },
+      {
+        "dealerId": "d-01",
+        "dealerName": "김민수",
+        "pharmaName": "한빛제약",
+        "hospitals": [
+          "강남튼튼정형외과",
+          "서울연세내과"
+        ],
+        "prescriptionAmount": 1234567,
+        "thresholdMet": true,
+        "receivedRateBp": 4500,
+        "received": 555555,
+        "dealerRateBp": 3000,
+        "payout": 370370,
+        "companyMargin": 185185
+      },
+      {
+        "dealerId": "d-03",
+        "dealerName": "박정호",
+        "pharmaName": "누리바이오",
+        "hospitals": [
+          "고양새봄내과"
+        ],
+        "prescriptionAmount": 2580000,
+        "thresholdMet": false,
+        "receivedRateBp": 3800,
+        "received": 0,
+        "dealerRateBp": 2400,
+        "payout": 0,
+        "companyMargin": 0
+      },
+      {
+        "dealerId": "d-03",
+        "dealerName": "박정호",
+        "pharmaName": "한빛제약",
+        "hospitals": [
+          "일산밝은안과"
+        ],
+        "prescriptionAmount": 600000,
+        "thresholdMet": true,
+        "receivedRateBp": 4500,
+        "received": 270000,
+        "dealerRateBp": 2800,
+        "payout": 168000,
+        "companyMargin": 102000
+      },
+      {
+        "dealerId": "d-02",
+        "dealerName": "이영희",
+        "pharmaName": "누리바이오",
+        "hospitals": [
+          "판교미래소아과"
+        ],
+        "prescriptionAmount": 4120000,
+        "thresholdMet": false,
+        "receivedRateBp": 3800,
+        "received": 0,
+        "dealerRateBp": 2700,
+        "payout": 0,
+        "companyMargin": 0
+      },
+      {
+        "dealerId": "d-02",
+        "dealerName": "이영희",
+        "pharmaName": "한빛제약",
+        "hospitals": [
+          "분당하나약국"
+        ],
+        "prescriptionAmount": 765433,
+        "thresholdMet": true,
+        "receivedRateBp": 4500,
+        "received": 344444,
+        "dealerRateBp": 3200,
+        "payout": 244938,
+        "companyMargin": 99506
+      },
+      {
+        "dealerId": "d-04",
+        "dealerName": "최수진",
+        "pharmaName": "다온약품",
+        "hospitals": [
+          "수원푸른의원"
+        ],
+        "prescriptionAmount": 1219999,
+        "thresholdMet": false,
+        "receivedRateBp": 5200,
+        "received": 0,
+        "dealerRateBp": 3700,
+        "payout": 0,
+        "companyMargin": 0
+      },
+      {
+        "dealerId": "d-04",
+        "dealerName": "최수진",
+        "pharmaName": "한빛제약",
+        "hospitals": [
+          "수원푸른의원"
+        ],
+        "prescriptionAmount": 400001,
+        "thresholdMet": true,
+        "receivedRateBp": 4500,
+        "received": 180000,
+        "dealerRateBp": 3150,
+        "payout": 126000,
+        "companyMargin": 54000
+      }
+    ],
+    "confirmedAt": "2026-12-13T12:03:58.007Z"
+  }
+}

@@ -1,0 +1,88 @@
+import { AppError } from './errors.ts';
+import type { Role, Settlement, SettlementRow, Viewer } from './types.ts';
+
+type Field = keyof SettlementRow;
+
+/**
+ * 역할마다 볼 수 있는 칸 — 허용 목록이다. 표에 `true` 로 적힌 칸만 나가고, 나머지는 모두 숨는다.
+ * 타입이 `SettlementRow` 의 모든 칸을 요구해서 계산에 칸을 더하면 여기서 컴파일이 깨지고(빠뜨릴 수 없다),
+ * 계산이 타입 밖의 칸을 실제로 실어 보내도 `project` 가 표에 없는 칸을 버린다.
+ *
+ * 공개 규칙: 대표 — 모두 · 정산 담당 — 받은 돈·딜러에게 줄 돈·받는 수수료율(회사 몫 X) · 보기 전용 — 딜러에게 줄 돈만 ·
+ * 딜러 — 자기 줄과 자기 수수료율만(다른 딜러의 이름·거래처 X, 회사가 남기는 것 X).
+ * 처방 금액은 대표와 딜러 본인만 본다. 규칙에 적히지 않은 칸은 좁게 열었다(README 「정한 것」).
+ */
+const FIELD_POLICY: { readonly [F in Field]: Readonly<Record<Role, boolean>> } = {
+  dealerId: { owner: true, accountant: true, viewer: true, dealer: true },
+  dealerName: { owner: true, accountant: true, viewer: true, dealer: true },
+  pharmaName: { owner: true, accountant: true, viewer: true, dealer: true },
+  hospitals: { owner: true, accountant: true, viewer: false, dealer: true },
+  prescriptionAmount: { owner: true, accountant: false, viewer: false, dealer: true },
+  thresholdMet: { owner: true, accountant: true, viewer: false, dealer: true },
+  receivedRateBp: { owner: true, accountant: true, viewer: false, dealer: false },
+  received: { owner: true, accountant: true, viewer: false, dealer: false },
+  dealerRateBp: { owner: true, accountant: false, viewer: false, dealer: true },
+  payout: { owner: true, accountant: true, viewer: true, dealer: true },
+  companyMargin: { owner: true, accountant: false, viewer: false, dealer: false },
+};
+
+const POLICY_FIELDS = Object.keys(FIELD_POLICY) as Field[];
+
+export const visibleFields = (role: Role): Field[] => POLICY_FIELDS.filter((f) => FIELD_POLICY[f][role]);
+
+/** 보는 사람에게 나가는 한 줄 — 볼 수 있는 칸만 있다 */
+export type VisibleRow = Partial<SettlementRow>;
+
+export const MONEY_FIELDS = ['prescriptionAmount', 'received', 'payout', 'companyMargin'] as const satisfies readonly Field[];
+export type MoneyField = (typeof MONEY_FIELDS)[number];
+
+export interface SettlementView {
+  month: string;
+  status: Settlement['status'];
+  confirmedAt?: string;
+  role: Role;
+  fields: Field[];
+  rows: VisibleRow[];
+  /** 볼 수 있는 돈 칸만 합친다 — 숨긴 칸의 합계는 만들지도 않는다 */
+  totals: Partial<Record<MoneyField, number>>;
+}
+
+/**
+ * 정산을 보는 사람의 몫으로 가린다. 이 뒤의 모든 출력(JSON·근거 문장·CSV·알림)은 이 결과만 받는다 —
+ * 가리기 전 정산을 출력 쪽에 넘기는 길이 없어서, 숨긴 값은 어떤 출력에도 실릴 수 없다.
+ */
+export function project(settlement: Settlement, viewer: Viewer): SettlementView {
+  const fields = visibleFields(viewer.role);
+  const mine = viewer.role === 'dealer' ? settlement.rows.filter((r) => r.dealerId === viewer.dealerId) : settlement.rows;
+  const rows = mine.map((row) => pick(row, fields));
+  const totals: Partial<Record<MoneyField, number>> = {};
+  for (const field of MONEY_FIELDS) {
+    if (!fields.includes(field)) continue;
+    totals[field] = rows.reduce((sum, r) => {
+      const value = r[field];
+      // 확정 사본이 상해 금액이 빠졌으면 0원으로 세지 않고 멈춘다
+      if (value === undefined || !Number.isSafeInteger(value)) throw new AppError('data_invalid', `${settlement.month} ${field}`);
+      if (!Number.isSafeInteger(sum + value)) throw new AppError('data_invalid', `${settlement.month} ${field} sum`);
+      return sum + value;
+    }, 0);
+  }
+  return {
+    month: settlement.month,
+    status: settlement.status,
+    ...(settlement.confirmedAt ? { confirmedAt: settlement.confirmedAt } : {}),
+    role: viewer.role,
+    fields,
+    rows,
+    totals,
+  };
+}
+
+/** 허용한 칸만 새 객체에 옮긴다 — 원본에 표 밖의 칸이 있어도 따라오지 않는다 */
+function pick(row: SettlementRow, fields: readonly Field[]): VisibleRow {
+  const out: Record<string, unknown> = {};
+  for (const field of fields) {
+    const value = row[field];
+    out[field] = Array.isArray(value) ? [...value] : value;
+  }
+  return out as VisibleRow; // as: 위에서 SettlementRow 의 칸 이름으로만 채웠다
+}

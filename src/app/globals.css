@@ -1,0 +1,225 @@
+@import "tailwindcss" source("..");
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+@custom-variant dark (&:is(.dark *));
+/* 정산 표가 금액을 꺾지 않고 다 들어가는 폭. 이보다 좁으면 카드로 보인다.
+   칸이 적은 딜러와 보기 전용(data-cols="few")은 일찍, 칸이 많으면 늦게, 글자를 크게 하면 더 늦게 표가 된다 */
+@custom-variant fits-table {
+  @media (min-width: 64rem) {
+    [data-cols="few"] & {
+      @slot;
+    }
+  }
+  @media (min-width: 80rem) {
+    html:not([data-text="large"]) [data-cols="many"] & {
+      @slot;
+    }
+  }
+  @media (min-width: 96rem) {
+    html[data-text="large"] [data-cols="many"] & {
+      @slot;
+    }
+  }
+}
+
+/* 정산 장부 디자인 시스템. 값의 원본은 이 파일이고, 이름과 쓰임은 docs/design-system.md 에 있다 */
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-header: var(--header);
+  --color-header-foreground: var(--header-foreground);
+  --color-header-muted: var(--header-muted);
+  --color-card: var(--card);
+  --color-card-foreground: var(--foreground);
+  --color-popover: var(--card);
+  --color-popover-foreground: var(--foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--accent);
+  --color-secondary-foreground: var(--primary);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--primary);
+  --color-destructive: var(--destructive);
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+  --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
+  --color-input: var(--border-strong);
+  --color-ring: var(--primary);
+  --font-sans: "Pretendard Variable", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+  --font-heading: var(--font-sans);
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 10px;
+  --radius-xl: 16px;
+  --shadow-card: 0 1px 2px oklch(0.25 0.04 262 / 0.05), 0 4px 16px oklch(0.25 0.04 262 / 0.05);
+  /* 붙박이 머리글과 합계의 경계선. 표의 테두리는 스크롤하면 줄을 따라가 버린다 */
+  --shadow-line: 0 1px 0 var(--border-strong), 0 -1px 0 var(--border-strong);
+  --shadow-pop: 0 12px 32px oklch(0.25 0.04 262 / 0.18);
+}
+
+/* 글자와 누르는 부품의 크기. 글자는 KRDS 타이포그래피의 이름과 값(줄높이 150%)을 따른다.
+   아래 값은 휴대폰 값이고, 넓은 화면의 값은 이 아래 @media 에서 바꾼다 */
+@theme {
+  /* 내용 폭. 머리줄·제목·본문이 같은 값을 쓴다 */
+  --container-page: 100rem;
+  --text-heading-lg: 1.5rem;
+  --text-heading-lg--line-height: 1.5;
+  --text-heading-md: 1.375rem;
+  --text-heading-md--line-height: 1.5;
+  --text-heading-sm: 1.1875rem;
+  --text-heading-sm--line-height: 1.5;
+  --text-body-md: 1.0625rem;
+  --text-body-md--line-height: 1.5;
+  --text-body-sm: 0.9375rem;
+  --text-body-sm--line-height: 1.5;
+  --text-body-xs: 0.8125rem;
+  --text-body-xs--line-height: 1.5;
+  --spacing-control: 2.75rem;
+  --spacing-control-sm: 2.75rem;
+}
+
+:root {
+  color-scheme: light;
+  --background: oklch(0.975 0.005 262);
+  --foreground: oklch(0.23 0.035 262);
+  --header: oklch(0.23 0.045 264);
+  --header-foreground: oklch(0.99 0 0);
+  --header-muted: oklch(0.79 0.025 262);
+  --card: oklch(1 0 0);
+  --primary: oklch(0.51 0.21 264);
+  --primary-foreground: oklch(1 0 0);
+  --primary-bright: oklch(0.7 0.16 250);
+  --accent: oklch(0.955 0.02 264);
+  --muted: oklch(0.975 0.005 262);
+  --muted-foreground: oklch(0.49 0.025 262);
+  --destructive: oklch(0.5 0.19 27);
+  --success: oklch(0.45 0.11 158);
+  --success-soft: oklch(0.955 0.04 160);
+  --warning: oklch(0.47 0.11 62);
+  --warning-soft: oklch(0.962 0.045 84);
+  --border: oklch(0.925 0.008 262);
+  --border-strong: oklch(0.84 0.014 262);
+}
+
+/* 50~60대가 보는 딜러의 휴대폰 화면: 18px 보다 작은 글자를 쓰지 않는다. 넓은 화면에서는 다른 역할과 똑같다 */
+[data-role="dealer"] {
+  --text-heading-lg: 1.75rem;
+  --text-body-md: 1.1875rem;
+  --text-body-sm: 1.1875rem;
+  --text-body-xs: 1.1875rem;
+  --spacing-control: 3rem;
+  --spacing-control-sm: 3rem;
+}
+
+@media (min-width: 64rem) {
+  :root,
+  [data-role="dealer"] {
+    --text-heading-lg: 2rem;
+    --text-heading-md: 1.5rem;
+    --text-body-md: 1.0625rem;
+    --text-body-sm: 0.9375rem;
+    --text-body-xs: 0.8125rem;
+    --spacing-control: 2.5rem;
+    --spacing-control-sm: 2rem;
+  }
+}
+
+/* 「글자 크게」. 딜러는 처음부터 이 크기다(src/lib/text-size.ts). 크기를 모두 rem 으로 적어서 글자·버튼·여백이 함께 커진다 */
+html[data-text="large"] {
+  font-size: 120%;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
+  html {
+    @apply font-sans;
+    scrollbar-gutter: stable;
+  }
+}
+
+/* 부품의 outline-none 보다 앞서야 해서 layer 밖에 둔다 */
+:focus-visible {
+  outline: 2px solid var(--primary) !important;
+  outline-offset: 2px;
+}
+header :focus-visible {
+  outline-color: var(--header-foreground) !important;
+  outline-offset: -4px;
+}
+
+/* 스크롤바: 화살표와 바탕 없이 얇은 손잡이만. 창의 둥근 모서리에 닿지 않게 위아래를 조금 띄운다 */
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-button {
+  display: none;
+}
+::-webkit-scrollbar-track {
+  margin-block: 6px;
+}
+::-webkit-scrollbar-thumb {
+  border: 3px solid transparent;
+  border-radius: 999px;
+  background: var(--border-strong) content-box;
+}
+::-webkit-scrollbar-thumb:hover {
+  background-color: var(--muted-foreground);
+}
+@supports not selector(::-webkit-scrollbar) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--border-strong) transparent;
+  }
+}
+
+/* 로딩바: 0.15초 안에 끝나면 보이지 않는다 */
+.loading-bar {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 60;
+  height: 3px;
+  overflow: hidden;
+  opacity: 0;
+  animation: loading-show 0.15s 0.15s forwards;
+}
+.loading-bar::after {
+  content: "";
+  position: absolute;
+  inset: 0 60% 0 0;
+  background: var(--primary-bright);
+  animation: loading-run 1s ease-in-out infinite;
+}
+@keyframes loading-show {
+  to {
+    opacity: 1;
+  }
+}
+@keyframes loading-run {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(250%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
