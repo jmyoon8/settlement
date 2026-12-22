@@ -93,7 +93,7 @@ export function SettlementTable({ columns, rows, totals, focus, showDealer, foun
                   <TableHead
                     key={c.key}
                     aria-sort={at < 0 ? undefined : desc ? 'descending' : 'ascending'}
-                    className={cn('h-10 text-body-xs font-medium text-muted-foreground', PAD, alignOf(c.key), i === 0 && 'pl-6', c.key === focus && 'bg-accent font-bold text-primary')}
+                    className={cn('h-10 text-body-xs font-medium text-center text-muted-foreground', PAD, i === 0 && 'pl-6', c.key === focus && 'bg-accent font-bold text-primary')}
                   >
                     {/* 화살표는 칸 이름의 자리를 밀지 않게 왼쪽 여백에 띄운다 */}
                     <div className="relative inline-block max-w-full align-middle">

@@ -19,7 +19,7 @@ export type ListProps = {
 };
 
 export const NUMERIC = new Set(['prescriptionAmount', 'received', 'payout', 'companyMargin', 'receivedRateBp', 'dealerRateBp']);
-/** 표의 맞춤은 여기서만 정한다(사용자가 정함). 짧은 자료는 가운데, 길이가 제각각이고 「…」로 줄이는 거래처만 왼쪽이다. 머리글도 내용과 같다 */
+/** 표의 맞춤은 여기서만 정한다(사용자가 정함). 짧은 자료는 가운데, 길이가 제각각이고 「…」로 줄이는 거래처만 왼쪽이다. 머리글은 모두 가운데다 */
 export const alignOf = (key: string) => (key === 'hospitals' ? 'text-left' : 'text-center');
 export const cellOf = (key: string, row: Row) => cellText(key as Parameters<typeof cellText>[0], row[key]);
 /** 정산 하나의 이름. 한 달에 딜러와 제약사마다 정산은 하나다. 순번은 조건이나 정렬이 바뀌면 다른 정산을 가리킨다 */

@@ -15,7 +15,7 @@ paths:
 - 색은 `bg-primary`·`text-muted-foreground` 같은 토큰만 쓴다. `bg-blue-500` 과 `dark:` 색 덮어쓰기는 쓰지 않는다.
 - Tailwind v4 는 `tailwind.config` 가 없다. 토큰은 `src/app/globals.css` 의 `@theme` 에 더한다.
 - 조건부 클래스는 `cn()` 으로, 간격은 `space-y-*` 대신 `gap-*` 으로 준다.
-- 표의 칸은 짧은 자료면 가운데, 긴 자료(거래처)면 왼쪽이고 머리글도 내용과 같은 맞춤이다(사용자가 정함). 숫자는 `tabular-nums` 로, 가장 긴 숫자 폭의 덩어리를 가운데에 두고 그 안에서 끝자리를 맞춘다. 칸 너비 조절은 `common/column-handles.tsx` 를 쓴다. 글자는 `src/views/format.ts` 의 `won`·`percent`·`cellText` 로 만들고 화면에서 새로 짓지 않는다.
+- 표의 칸은 짧은 자료면 가운데, 긴 자료(거래처)면 왼쪽이고, 머리글은 예외 없이 가운데다(사용자가 정함). 숫자는 `tabular-nums` 로, 가장 긴 숫자 폭의 덩어리를 가운데에 두고 그 안에서 끝자리를 맞춘다. 칸 너비 조절은 `common/column-handles.tsx` 를 쓴다. 글자는 `src/views/format.ts` 의 `won`·`percent`·`cellText` 로 만들고 화면에서 새로 짓지 않는다.
 - 딜러는 휴대폰에서 보는 50대다. 「글자 크게」(html 글자 크기 120%)가 기본이고, 휴대폰에서는 본문 18px 이상, 누르는 곳은 높이 44px 이상이다. 크기는 모두 rem 으로 적어야 함께 커진다. 다른 역할은 보통 크기가 기본이고 같은 단추로 바꾼다.
 - 휴대폰에는 꼭 필요한 것만 둔다: 언제 → 얼마 → 찾기 → 목록. 카드는 이름·거래처·가장 중요한 금액만 보이고 나머지는 눌러서 여는 상세에 둔다. 카드 바깥 여백은 없다.
 - 표와 카드가 바뀌는 폭은 Tailwind 의 `xl:` 이 아니라 `fits-table:` 로 적는다(칸 수와 글자 크기에 따라 다르다).
