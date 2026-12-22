@@ -2,12 +2,14 @@
 
 import { useEffect, useState, type FormEvent } from 'react';
 import { ChevronRightIcon } from 'lucide-react';
-import { Brand } from '@/components/app-header';
+import { Brand } from '@/components/common/brand';
+import { forget } from '@/components/common/use-settlement';
 import { LOGIN } from '@/components/copy';
-import { forget } from '@/components/use-settlement';
+import { primaryButton } from '@/components/styles';
 import { ACCOUNTS } from '@/lib/accounts';
 import { pathAfterLogin } from '@/lib/routes';
 import { login as requestLogin } from '@/lib/session-api';
+import { cn } from '@/lib/utils';
 
 const input = 'h-11 w-full rounded-lg border border-input bg-card px-3 text-body-md font-normal';
 
@@ -58,7 +60,7 @@ export function LoginScreen() {
             <button
               type="submit"
               disabled={pending}
-              className="h-12 rounded-lg bg-primary text-body-md font-bold text-primary-foreground transition-colors duration-150 hover:bg-primary/90 disabled:bg-primary/70"
+              className={cn(primaryButton, 'h-12 text-body-md disabled:bg-primary/70')}
             >
               {LOGIN.submit}
             </button>

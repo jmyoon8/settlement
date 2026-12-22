@@ -1,11 +1,14 @@
 'use client';
 
+import { Filters } from '@/components/common/filter-bar';
+import { LoadError, LoadStatus } from '@/components/common/load-state';
+import { Money } from '@/components/common/money';
+import { ConfirmBadge } from '@/components/common/status-badge';
+import { TopButton } from '@/components/common/top-button';
+import { useSettlement } from '@/components/common/use-settlement';
 import { COPY, STATUS } from '@/components/copy';
-import { TopButton } from '@/components/top-button';
-import { Filters } from '@/components/filter-bar';
-import { ConfirmBadge, Money } from '@/components/settlement-table';
+import { card, main } from '@/components/styles';
 import { Skeleton } from '@/components/ui/skeleton';
-import { card, LoadError, LoadStatus, main, useSettlement } from '@/components/use-settlement';
 import type { View } from '@/lib/routes';
 import type { Panel } from '@/lib/settlement-api';
 import { cn } from '@/lib/utils';
@@ -29,7 +32,7 @@ export function DashboardScreen({ view }: { view: View }) {
         <p className={cn('order-last flex flex-col items-start gap-2 text-body-xs text-muted-foreground sm:min-h-6 sm:flex-row sm:items-center lg:order-none', role === 'dealer' ? 'min-h-23' : 'min-h-13')}>
           {data && (
             <>
-              <ConfirmBadge confirmed={data.status === 'confirmed'}>{STATUS[data.status].badge}</ConfirmBadge>
+              <ConfirmBadge status={data.status} />
               {STATUS[data.status].desc(data.confirmedAt)}
             </>
           )}

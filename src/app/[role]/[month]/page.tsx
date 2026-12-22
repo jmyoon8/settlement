@@ -1,4 +1,4 @@
-import { SettlementScreen } from '@/components/settlement-screen';
+import { SettlementScreen } from '@/components/settlement/settlement-screen';
 import { COMPANY_ROLES, MONTHS } from '@/lib/routes';
 import { openView, titleAt } from '@/app/view';
 

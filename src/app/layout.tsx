@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { Suspense } from 'react';
-import { AppHeader } from '@/components/app-header';
+import { AppHeader } from '@/components/layout/app-header';
 import { TEXT_SIZE_SCRIPT } from '@/lib/text-size';
 // Pretendard 가 나눠 놓은 글꼴 조각 92개. 브라우저는 화면에 나온 글자가 든 조각만 받는다(한 파일이면 2MB 를 모두 받는다)
 import './fonts/pretendardvariable-dynamic-subset.css';

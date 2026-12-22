@@ -2,8 +2,10 @@
 
 import { useEffect, useState } from 'react';
 import { BellIcon, ChevronDownIcon, TriangleAlertIcon } from 'lucide-react';
+import { Money } from '@/components/common/money';
+import { ConfirmBadge } from '@/components/common/status-badge';
 import { COPY, STATUS } from '@/components/copy';
-import { ConfirmBadge, Money } from '@/components/settlement-table';
+import { headerButton } from '@/components/styles';
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@/components/ui/popover';
 import { Skeleton } from '@/components/ui/skeleton';
 import { MONTHS, type View } from '@/lib/routes';
@@ -18,7 +20,7 @@ export function NoticeBox({ role, dealerId }: Pick<View, 'role' | 'dealerId'>) {
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger
         aria-label={COPY.notice.title}
-        className="flex h-11 w-9 items-center justify-center rounded-lg text-header-muted transition-colors duration-150 hover:text-header-foreground aria-expanded:text-header-foreground"
+        className={cn(headerButton, 'aria-expanded:text-header-foreground')}
       >
         <BellIcon aria-hidden="true" className="size-5" />
       </PopoverTrigger>
@@ -71,7 +73,7 @@ function Notice({ notice: { month, status, confirmedAt, count, focus, notice }, 
     <details name="notice" open={open} className="group">
       <summary className="flex min-h-12 cursor-pointer list-none items-center gap-2 px-4 transition-colors duration-150 -outline-offset-2! hover:bg-accent [&::-webkit-details-marker]:hidden">
         <span className="font-bold whitespace-nowrap tabular-nums">{monthText(month)}</span>
-        {count > 0 && <ConfirmBadge confirmed={status === 'confirmed'}>{STATUS[status].badge}</ConfirmBadge>}
+        {count > 0 && <ConfirmBadge status={status} />}
         <ChevronDownIcon aria-hidden="true" className="ml-auto size-4 text-muted-foreground transition-transform duration-150 group-open:rotate-180" />
       </summary>
       <div className="flex flex-col gap-3 px-4 pb-4">

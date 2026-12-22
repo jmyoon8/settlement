@@ -5,7 +5,8 @@ import { usePathname } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import dayjs from 'dayjs';
 import { ChevronLeftIcon, ChevronRightIcon } from 'lucide-react';
-import { LinkPending } from '@/components/link-pending';
+import { LinkPending } from '@/components/common/link-pending';
+import { iconButton } from '@/components/styles';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { hrefOf, MONTHS, type View } from '@/lib/routes';
 import { cn } from '@/lib/utils';
@@ -13,7 +14,6 @@ import { monthText } from '@/views/format';
 
 const trigger =
   'flex h-full items-center justify-center text-body-xs font-medium whitespace-nowrap transition-colors duration-150 -outline-offset-2! hover:bg-accent';
-const yearButton = 'flex size-control items-center justify-center rounded-md transition-colors duration-150 hover:bg-accent';
 
 /** 달 고르기. 고르면 주소가 바뀌고, 목록의 조건(search)은 그대로 들고 간다. 다른 조건은 필터 창(filter-dialog.tsx)에 있다 */
 export function Filters({ view, search = '', className }: { view: View; search?: string; className?: string }) {
@@ -50,13 +50,13 @@ function MonthFilter({ view, search }: { view: View; search: string }) {
         </PopoverTrigger>
         <PopoverContent data-role={view.role} sideOffset={8} className="w-72 gap-2 rounded-xl p-3 shadow-pop">
           <div className="flex items-center justify-between">
-            <button type="button" aria-label="이전 해" onClick={() => setYear(year - 1)} className={yearButton}>
+            <button type="button" aria-label="이전 해" onClick={() => setYear(year - 1)} className={iconButton}>
               <ChevronLeftIcon aria-hidden="true" className="size-5" />
             </button>
             <p aria-live="polite" className="text-body-md font-bold tabular-nums">
               {year}년
             </p>
-            <button type="button" aria-label="다음 해" onClick={() => setYear(year + 1)} className={yearButton}>
+            <button type="button" aria-label="다음 해" onClick={() => setYear(year + 1)} className={iconButton}>
               <ChevronRightIcon aria-hidden="true" className="size-5" />
             </button>
           </div>

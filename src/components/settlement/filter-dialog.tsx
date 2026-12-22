@@ -1,9 +1,12 @@
 'use client';
 
 import { useState, type ReactNode } from 'react';
-import { CheckIcon, XIcon } from 'lucide-react';
+import { CheckIcon } from 'lucide-react';
 import { COPY } from '@/components/copy';
-import { Dialog, DialogClose, DialogContent, DialogTitle } from '@/components/ui/dialog';
+import { shownColumns } from '@/components/settlement/cells';
+import { CloseButton } from '@/components/settlement/close-button';
+import { primaryButton, toolbarButton } from '@/components/styles';
+import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import type { View } from '@/lib/routes';
 import type { Cell, Settlement } from '@/lib/settlement-api';
 import { NO_FILTER, type Filter, type List } from '@/lib/list-query';
@@ -23,7 +26,7 @@ export function FilterDialog(props: Props) {
         type="button"
         onClick={() => setOpen(true)}
         aria-label={count ? `${COPY.filter.title}, ${count}개 적용 중` : COPY.filter.title}
-        className={cn('flex h-control-sm shrink-0 items-center gap-1 rounded-md border border-input px-3 text-body-xs font-medium whitespace-nowrap transition-colors duration-150 hover:bg-accent', count > 0 && 'border-primary bg-accent text-primary')}
+        className={cn(toolbarButton, 'shrink-0 gap-1 border-input', count > 0 && 'border-primary bg-accent text-primary')}
       >
         {COPY.filter.title}
         {count > 0 && <span className="font-bold tabular-nums">{count}</span>}
@@ -42,7 +45,7 @@ function FilterForm({ view, filter, sort, onApply, options, columns, onDone }: P
   const [draft, setDraft] = useState(filter);
   const [order, setOrder] = useState(sort);
   const toggle = (list: string[], value: string) => (list.includes(value) ? list.filter((v) => v !== value) : [...list, value]);
-  const sortable = columns.filter((c) => !['dealerId', 'hospitals', 'thresholdMet'].includes(c.key) && (view.role !== 'dealer' || c.key !== 'dealerName'));
+  const sortable = shownColumns(columns, view.role !== 'dealer').filter((c) => !['hospitals', 'thresholdMet'].includes(c.key));
 
   function apply() {
     onApply({ filter: draft, sort: order });
@@ -59,9 +62,7 @@ function FilterForm({ view, filter, sort, onApply, options, columns, onDone }: P
     >
       <div className="flex items-center justify-between gap-4 p-4 pb-2 pl-6">
         <DialogTitle className="text-heading-sm font-bold">{COPY.filter.title}</DialogTitle>
-        <DialogClose aria-label="닫기" className="flex size-control shrink-0 items-center justify-center rounded-md transition-colors duration-150 hover:bg-accent">
-          <XIcon aria-hidden="true" className="size-5" />
-        </DialogClose>
+        <CloseButton />
       </div>
       <div className="flex min-h-0 flex-col gap-6 overflow-y-auto px-6 pt-1 pb-6">
         {/* 볼 수 없는 칸의 조건은 만들지 않는다. 딜러 본인에게는 고를 딜러가 없다 */}
@@ -115,7 +116,7 @@ function FilterForm({ view, filter, sort, onApply, options, columns, onDone }: P
         >
           {COPY.filter.reset}
         </button>
-        <button type="submit" className="h-control flex-1 rounded-lg bg-primary font-bold text-primary-foreground transition-colors duration-150 hover:bg-primary/90">
+        <button type="submit" className={cn(primaryButton, 'h-control flex-1')}>
           {COPY.filter.apply}
         </button>
       </div>

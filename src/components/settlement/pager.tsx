@@ -2,7 +2,7 @@ import { ChevronDownIcon, ChevronUpIcon } from 'lucide-react';
 import { COPY } from '@/components/copy';
 import { cn } from '@/lib/utils';
 
-/** 표 바깥 왼쪽 여백의 세로 번호(여백은 use-settlement.tsx 의 main 과 app-header.tsx 가 함께 정한다). 목록은 하나로 이어져 있고, 번호는 그 안의 위치로 데려간다. size 는 번호 하나가 가리키는 줄 수다 */
+/** 표 바깥 왼쪽 여백의 세로 번호(여백은 styles.ts 의 main 과 app-header.tsx 가 함께 정한다). 목록은 하나로 이어져 있고, 번호는 그 안의 위치로 데려간다. size 는 번호 하나가 가리키는 줄 수다 */
 export function Pager({ page, size, total, onPage }: { page: number; size: number; total: number; onPage: (page: number) => void }) {
   const last = Math.ceil(total / size) - 1;
   const button = 'flex size-control-sm items-center justify-center rounded-md text-body-xs tabular-nums transition-colors duration-150';
