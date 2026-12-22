@@ -18,7 +18,7 @@ export function SettlementCards({ columns, rows, focus, showDealer, sort, onDeta
     <ul className="divide-y border-t">
       {rows.map((row, i) => (
         <li key={i}>
-          <button type="button" onClick={() => onDetail(i)} className="flex w-full flex-col gap-1 px-4 py-3 text-left transition-colors duration-150 -outline-offset-2! hover:bg-muted active:bg-accent">
+          <button type="button" onClick={() => onDetail(row)} className="flex w-full flex-col gap-1 px-4 py-3 text-left transition-colors duration-150 -outline-offset-2! hover:bg-muted active:bg-accent">
             <span className="flex w-full items-center justify-between gap-2">
               <span className="min-w-0 truncate text-body-md font-bold">
                 {showDealer && `${cellOf('dealerName', row)} · `}

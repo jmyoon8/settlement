@@ -15,11 +15,13 @@ export type ListProps = {
   showDealer: boolean;
   /** 검색이나 필터를 썼는지. 합계가 전체의 것인지 찾은 줄의 것인지 이름에 밝힌다 */
   found: boolean;
-  onDetail: (index: number) => void;
+  onDetail: (row: Row) => void;
 };
 
 export const NUMERIC = new Set(['prescriptionAmount', 'received', 'payout', 'companyMargin', 'receivedRateBp', 'dealerRateBp']);
 export const cellOf = (key: string, row: Row) => cellText(key as Parameters<typeof cellText>[0], row[key]);
+/** 정산 하나의 이름. 한 달에 딜러와 제약사마다 정산은 하나다. 순번은 조건이나 정렬이 바뀌면 다른 정산을 가리킨다 */
+export const rowKey = (row: Row) => `${row.dealerId}/${row.pharmaName}`;
 export const isZero = (row: Row) => row.payout === 0;
 /** 이름표로 쓸 칸. 딜러 ID 는 이름이 대신하고, 딜러 본인에게는 자기 이름을 되풀이하지 않는다 */
 export const shownColumns = (columns: Cell[], showDealer: boolean) => columns.filter((c) => c.key !== 'dealerId' && (showDealer || c.key !== 'dealerName'));

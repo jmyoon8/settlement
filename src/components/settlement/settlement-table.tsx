@@ -93,8 +93,9 @@ export function SettlementTable({ columns, rows, totals, focus, showDealer, foun
           <TableBody>
             {rows.map((row, i) => {
               const first = !sameDealer(rows[i - 1], row);
+              // 이름은 묶음의 첫 줄에만 있어 거기서만 센다
               let span = 1;
-              while (sameDealer(row, rows[i + span])) span++;
+              if (first) while (sameDealer(row, rows[i + span])) span++;
               return (
                 <TableRow key={i} className={cn('group h-11 border-t! border-b-0 hover:bg-muted', grouped && first && i > 0 && 'border-t-border-strong')}>
                   {cols.map((c, at) =>
@@ -134,7 +135,7 @@ export function SettlementTable({ columns, rows, totals, focus, showDealer, foun
                     <button
                       type="button"
                       aria-label={detailName(row)}
-                      onClick={() => onDetail(i)}
+                      onClick={() => onDetail(row)}
                       className={detailButton}
                     >
                       {COPY.detail}

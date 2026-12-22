@@ -5,7 +5,7 @@ import { CheckIcon } from 'lucide-react';
 import { COPY } from '@/components/copy';
 import { shownColumns } from '@/components/settlement/cells';
 import { CloseButton } from '@/components/settlement/close-button';
-import { primaryButton, toolbarButton } from '@/components/styles';
+import { primaryButton, secondaryButton, toolbarButton } from '@/components/styles';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import type { View } from '@/lib/routes';
 import type { Cell, Settlement } from '@/lib/settlement-api';
@@ -112,7 +112,7 @@ function FilterForm({ view, filter, sort, onApply, options, columns, onDone }: P
             setDraft(NO_FILTER);
             setOrder([]);
           }}
-          className="h-control rounded-lg border border-input px-4 font-medium whitespace-nowrap transition-colors duration-150 hover:bg-accent"
+          className={secondaryButton}
         >
           {COPY.filter.reset}
         </button>

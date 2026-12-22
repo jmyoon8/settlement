@@ -5,7 +5,7 @@ import userEvent from '@testing-library/user-event';
 import { useState, type ComponentProps } from 'react';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { Brand } from '@/components/common/brand';
-import { Filters } from '@/components/common/filter-bar';
+import { MonthPicker } from '@/components/common/month-picker';
 import { LinkPending } from '@/components/common/link-pending';
 import { LoadError, LoadStatus } from '@/components/common/load-state';
 import { Money } from '@/components/common/money';
@@ -139,7 +139,7 @@ test('로그인 화면: 계정 13개가 모두 있고, 누르면 그 계정으�
 });
 
 test('달 고르기: 조건을 들고 옮기고, 자료가 없는 달과 끝 달은 갈 수 없다', async () => {
-  render(<Filters view={owner} search="q=abc" />);
+  render(<MonthPicker view={owner} search="q=abc" />);
   expect(screen.getByRole('link', { name: '이전 달' }).getAttribute('href')).toBe('/owner/2026-10?q=abc');
   expect(screen.getByRole('link', { name: '다음 달 없음' }).getAttribute('aria-disabled')).toBe('true');
   await userEvent.click(screen.getByRole('button', { name: /달 고르기/ }));

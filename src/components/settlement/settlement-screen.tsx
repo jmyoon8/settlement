@@ -3,17 +3,18 @@
 import { useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useState } from 'react';
 import { ChevronRightIcon, DownloadIcon } from 'lucide-react';
-import { Filters } from '@/components/common/filter-bar';
 import { LoadError, LoadStatus } from '@/components/common/load-state';
 import { Money } from '@/components/common/money';
+import { MonthPicker } from '@/components/common/month-picker';
 import { ConfirmBadge } from '@/components/common/status-badge';
 import { TopButton } from '@/components/common/top-button';
 import { useSettlement } from '@/components/common/use-settlement';
 import { COPY, STATUS } from '@/components/copy';
+import { rowKey } from '@/components/settlement/cells';
 import { DetailDialog } from '@/components/settlement/detail-dialog';
 import { FilterDialog } from '@/components/settlement/filter-dialog';
 import { Hint } from '@/components/settlement/hint';
-import { SearchBox } from '@/components/settlement/search-box';
+import { SearchField } from '@/components/settlement/search-box';
 import { SettlementCards } from '@/components/settlement/settlement-cards';
 import { SettlementTable } from '@/components/settlement/settlement-table';
 import { useDownload } from '@/components/settlement/use-download';
@@ -21,7 +22,7 @@ import { card, main, toolbarButton } from '@/components/styles';
 import { Skeleton } from '@/components/ui/skeleton';
 import { NO_FILTER, readList, writeList, type Filter, type List } from '@/lib/list-query';
 import { dealerLabel, type Role, type View } from '@/lib/routes';
-import { filterQuery } from '@/lib/settlement-api';
+import { filterQuery, type Row } from '@/lib/settlement-api';
 import { sortRows } from '@/lib/sort';
 import { cn } from '@/lib/utils';
 import { cellText, won } from '@/views/format';
@@ -45,8 +46,6 @@ function SettlementList({ view, search }: { view: View; search: string }) {
   const { role, dealerId, month } = view;
   const list = readList(search);
   const { q, filter: chosen } = list;
-  // 치는 중인 글자. null 이면 주소의 검색어를 보인다
-  const [draft, setDraft] = useState<string | null>(null);
   const showDealer = role !== 'dealer';
   const query = { role, dealerId, month, filter: filterQuery({ ...chosen, dealers: showDealer ? chosen.dealers : [], q }) };
   const { data, loading, error, retry } = useSettlement('settlement', query);
@@ -55,19 +54,16 @@ function SettlementList({ view, search }: { view: View; search: string }) {
   const filter: Filter = { ...chosen, dealers: showDealer ? chosen.dealers : [], met: has('thresholdMet') ? chosen.met : '' };
   const narrowed = !!(filter.dealers.length || filter.pharmas.length || filter.met);
   const found = narrowed || !!q;
-  const [detail, setDetail] = useState<number | 'total' | null>(null);
+  /** 'total' 이면 합계, 아니면 연 정산의 rowKey */
+  const [detail, setDetail] = useState<string | null>(null);
+  // 초기화할 때마다 검색칸을 새로 만들어 치던 글자까지 비운다
+  const [resets, setResets] = useState(0);
   // 줄인 파일을 그 달 전체로 읽지 않게 이름에 남긴다
   const part = filter.pharmas.length || filter.met || q ? ['filtered'] : [];
   const { download, downloading, error: downloadError } = useDownload(query, `${['settlement', month, role, ...(showDealer ? filter.dealers : [dealerId]), ...part].join('-')}.csv`);
 
-  // 떠나면 열어 둔 창과 치던 글자를 비운다
-  useEffect(
-    () => () => {
-      setDetail(null);
-      setDraft(null);
-    },
-    [role, dealerId, month],
-  );
+  // 떠나면 열어 둔 창을 닫는다
+  useEffect(() => () => setDetail(null), [role, dealerId, month]);
 
   /** 조건을 주소에 적는다. 화면은 주소를 다시 읽어 바뀐다. 필터는 방문 기록을 남기고(뒤로 가면 앞 조건), 정렬은 남기지 않는다 */
   function move(next: Partial<List>, how: 'pushState' | 'replaceState' = 'pushState') {
@@ -75,18 +71,11 @@ function SettlementList({ view, search }: { view: View; search: string }) {
     if (to !== writeList(readList(window.location.search))) window.history[how](null, '', window.location.pathname + (to && `?${to}`));
   }
 
-  /** 이름을 고르거나 다 지웠을 때만 찾는다. 치는 동안에는 요청하지 않는다 */
-  function searchFor(name: string) {
-    setDraft(name);
-    move({ q: name });
+  /** 검색어와 필터를 지운다. 정렬은 조건이 아니라 그대로 둔다 */
+  function reset() {
+    setResets((n) => n + 1);
+    move({ q: '', filter: NO_FILTER });
   }
-
-  // 뒤로 가면 치던 글자를 버리고 그때의 검색어를 보인다
-  useEffect(() => {
-    const back = () => setDraft(null);
-    window.addEventListener('popstate', back);
-    return () => window.removeEventListener('popstate', back);
-  }, []);
 
   const focus = data?.focus ?? '';
   const sort = list.sort.filter((s) => has(s.key));
@@ -94,14 +83,13 @@ function SettlementList({ view, search }: { view: View; search: string }) {
   const cols = columnsFew.has(role) ? 'few' : 'many';
   const nameOf = (id: string) => data?.options.dealers.find((d) => d.id === id)?.name ?? dealerLabel(id);
   const dealerNames = filter.dealers.map(nameOf).join(', ');
-  const names = [
-    ...(showDealer ? (data?.options.dealers ?? []).map((d) => ({ label: d.name, kind: COPY.filter.dealer })) : []),
-    ...(data?.options.pharmas ?? []).map((label) => ({ label, kind: COPY.filter.pharma })),
-    ...(data?.options.hospitals ?? []).map((label) => ({ label, kind: COPY.search.hospital })),
-  ];
-  const table = { columns: data?.columns ?? [], rows, focus, showDealer, found, onDetail: setDetail };
+  const table = { columns: data?.columns ?? [], rows, focus, showDealer, found, onDetail: (row: Row) => setDetail(rowKey(row)) };
 
-  if (error) return <LoadError role={role} message={error} onRetry={retry} />;
+  const opened = detail === 'total' ? detail : rows.find((row) => rowKey(row) === detail);
+  // 보던 정산이 새 목록에 없거나 불러오지 못했으면 잊는다. 기억해 두면 다시 나올 때 창이 저절로 열린다
+  if (detail && !loading && (!opened || error)) setDetail(null);
+
+  if (error) return <LoadError role={role} message={error} onRetry={retry} onReset={found ? reset : undefined} />;
 
   return (
     <main data-role={role} data-cols={cols} aria-busy={loading} className={main}>
@@ -120,10 +108,10 @@ function SettlementList({ view, search }: { view: View; search: string }) {
             {data && <Hint text={STATUS[data.status].desc(data.confirmedAt)} className="no-underline"><ConfirmBadge status={data.status} /></Hint>}
           </h2>
           <div className="order-2 flex w-full min-w-0 gap-2 fits-table:order-none fits-table:ml-auto fits-table:w-auto fits-table:flex-1 fits-table:justify-end">
-            <SearchBox role={role} cols={cols} label={COPY.search.label[role]} value={draft ?? q} names={names} onType={setDraft} onSearch={searchFor} />
+            <SearchField key={resets} view={view} cols={cols} q={q} options={data?.options} onSearch={(name) => move({ q: name })} />
             <FilterDialog view={view} filter={filter} sort={sort} onApply={move} options={data?.options ?? { dealers: [], pharmas: [] }} columns={data?.columns ?? []} cols={cols} />
           </div>
-          <Filters view={view} search={writeList(list)} className="order-first w-full fits-table:order-none fits-table:w-auto" />
+          <MonthPicker view={view} search={writeList(list)} className="order-first w-full fits-table:order-none fits-table:w-auto" />
           <button
             type="button"
             onClick={() => setDetail('total')}
@@ -153,22 +141,10 @@ function SettlementList({ view, search }: { view: View; search: string }) {
           </button>
         </div>
         {found && (
-          <div className="flex items-center border-t px-4 text-body-xs fits-table:px-6">
-            <p className="min-w-0 truncate text-muted-foreground">
-              <span className="sr-only">{COPY.filter.on}: </span>
-              {[q && COPY.search.desc(q), dealerNames, filter.pharmas.join(', '), filter.met && cellText('thresholdMet', filter.met === 'yes')].filter(Boolean).join(' · ')}
-            </p>
-            <button
-              type="button"
-              onClick={() => {
-                setDraft(null);
-                move({ q: '', filter: NO_FILTER });
-              }}
-              className="flex h-control-sm shrink-0 items-center rounded-md px-3 font-medium text-primary transition-colors duration-150 hover:bg-accent"
-            >
-              {COPY.filter.reset}
-            </button>
-          </div>
+          <Conditions
+            text={[q && COPY.search.desc(q), dealerNames, filter.pharmas.join(', '), filter.met && cellText('thresholdMet', filter.met === 'yes')].filter(Boolean).join(' · ')}
+            onReset={reset}
+          />
         )}
         {downloadError && (
           <p role="alert" className="px-4 pb-4 text-destructive lg:px-6">
@@ -176,14 +152,7 @@ function SettlementList({ view, search }: { view: View; search: string }) {
           </p>
         )}
         {!data ? (
-          <div aria-hidden="true" className="border-t">
-            <div className="h-10 bg-muted" />
-            {Array.from({ length: 10 }, (_, i) => (
-              <div key={i} className="flex h-11 items-center border-t px-4 lg:px-6">
-                <Skeleton className="h-4 w-full" />
-              </div>
-            ))}
-          </div>
+          <ListSkeleton />
         ) : data.rows.length === 0 ? (
           <div className="flex flex-col gap-1 border-t px-4 py-16 text-center">
             <p className="font-bold">{found ? COPY.search.empty : COPY.empty.title}</p>
@@ -204,7 +173,7 @@ function SettlementList({ view, search }: { view: View; search: string }) {
       <DetailDialog
         role={role}
         data={data}
-        detail={typeof detail === 'number' ? rows[detail] : (detail ?? undefined)}
+        detail={opened}
         dealer={dealerNames || (showDealer ? COPY.allDealers : String(data?.rows[0]?.dealerName ?? ''))}
         found={found}
         onClose={() => setDetail(null)}
@@ -213,3 +182,28 @@ function SettlementList({ view, search }: { view: View; search: string }) {
     </main>
   );
 }
+
+/** 지금 건 조건과 그것을 지우는 단추 */
+const Conditions = ({ text, onReset }: { text: string; onReset: () => void }) => (
+  <div className="flex items-center border-t px-4 text-body-xs fits-table:px-6">
+    <p className="min-w-0 truncate text-muted-foreground">
+      <span className="sr-only">{COPY.filter.on}: </span>
+      {text}
+    </p>
+    <button type="button" onClick={onReset} className="flex h-control-sm shrink-0 items-center rounded-md px-3 font-medium text-primary transition-colors duration-150 hover:bg-accent">
+      {COPY.filter.reset}
+    </button>
+  </div>
+);
+
+/** 자료가 오기 전의 회색 줄 */
+const ListSkeleton = () => (
+  <div aria-hidden="true" className="border-t">
+    <div className="h-10 bg-muted" />
+    {Array.from({ length: 10 }, (_, i) => (
+      <div key={i} className="flex h-11 items-center border-t px-4 lg:px-6">
+        <Skeleton className="h-4 w-full" />
+      </div>
+    ))}
+  </div>
+);

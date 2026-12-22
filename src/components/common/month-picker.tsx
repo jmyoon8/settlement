@@ -16,19 +16,19 @@ const trigger =
   'flex h-full items-center justify-center text-body-xs font-medium whitespace-nowrap transition-colors duration-150 -outline-offset-2! hover:bg-accent';
 
 /** 달 고르기. 고르면 주소가 바뀌고, 목록의 조건(search)은 그대로 들고 간다. 다른 조건은 필터 창(filter-dialog.tsx)에 있다 */
-export function Filters({ view, search = '', className }: { view: View; search?: string; className?: string }) {
+export function MonthPicker({ view, search = '', className }: { view: View; search?: string; className?: string }) {
   return (
     <div
       role="group"
       aria-label="정산 월"
       className={cn('flex h-control-sm items-center divide-x divide-input overflow-hidden rounded-md border border-input bg-card', className)}
     >
-      <MonthFilter view={view} search={search} />
+      <MonthStepper view={view} search={search} />
     </div>
   );
 }
 
-function MonthFilter({ view, search }: { view: View; search: string }) {
+function MonthStepper({ view, search }: { view: View; search: string }) {
   const [open, setOpen] = useState(false);
   const [year, setYear] = useState(0);
   const at = MONTHS.indexOf(view.month);

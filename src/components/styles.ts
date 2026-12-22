@@ -6,6 +6,8 @@ export const main = 'mx-auto flex w-full max-w-page flex-1 flex-col gap-4 pb-20 
 
 /** 주 버튼. 크기는 쓰는 곳이 정한다 */
 export const primaryButton = 'rounded-lg bg-primary font-bold text-primary-foreground transition-colors duration-150 hover:bg-primary/90';
+/** 주 버튼 옆의 보조 버튼(초기화) */
+export const secondaryButton = 'h-control rounded-lg border border-input px-4 font-medium whitespace-nowrap transition-colors duration-150 hover:bg-accent';
 /** 표 위의 보조 버튼(필터, 엑셀 내려받기). 테두리 색은 쓰는 곳이 정한다 */
 export const toolbarButton = 'flex h-control-sm items-center rounded-md border px-3 text-body-xs font-medium whitespace-nowrap transition-colors duration-150 hover:bg-accent';
 /** 그림만 있는 네모 단추 */

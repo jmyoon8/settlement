@@ -1,8 +1,8 @@
 'use client';
 
-import { Filters } from '@/components/common/filter-bar';
 import { LoadError, LoadStatus } from '@/components/common/load-state';
 import { Money } from '@/components/common/money';
+import { MonthPicker } from '@/components/common/month-picker';
 import { ConfirmBadge } from '@/components/common/status-badge';
 import { TopButton } from '@/components/common/top-button';
 import { useSettlement } from '@/components/common/use-settlement';
@@ -37,7 +37,7 @@ export function DashboardScreen({ view }: { view: View }) {
             </>
           )}
         </p>
-        <Filters view={view} />
+        <MonthPicker view={view} />
       </div>
       <section aria-label="이 달 요약" className={cn(card, 'overflow-hidden lg:flex')}>
         <div className="flex h-32 flex-col justify-center bg-primary px-4 text-primary-foreground lg:w-2/5 lg:px-6">
