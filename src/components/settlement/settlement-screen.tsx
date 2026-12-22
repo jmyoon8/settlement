@@ -1,7 +1,7 @@
 'use client';
 
 import { useSearchParams } from 'next/navigation';
-import { Suspense, useEffect, useState } from 'react';
+import { Suspense, useEffect, useRef, useState } from 'react';
 import { ChevronRightIcon, DownloadIcon } from 'lucide-react';
 import { LoadError, LoadStatus } from '@/components/common/load-state';
 import { Money } from '@/components/common/money';
@@ -11,12 +11,14 @@ import { TopButton } from '@/components/common/top-button';
 import { useSettlement } from '@/components/common/use-settlement';
 import { COPY, STATUS } from '@/components/copy';
 import { rowKey } from '@/components/settlement/cells';
+import { ConfirmDialog } from '@/components/settlement/confirm-dialog';
 import { DetailDialog } from '@/components/settlement/detail-dialog';
 import { FilterDialog } from '@/components/settlement/filter-dialog';
 import { Hint } from '@/components/settlement/hint';
 import { SearchField } from '@/components/settlement/search-box';
 import { SettlementCards } from '@/components/settlement/settlement-cards';
 import { SettlementTable } from '@/components/settlement/settlement-table';
+import { useConfirm } from '@/components/settlement/use-confirm';
 import { useDownload } from '@/components/settlement/use-download';
 import { card, main, toolbarButton } from '@/components/styles';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -63,6 +65,10 @@ function SettlementList({ view, search }: { view: View; search: string }) {
   const part = filter.pharmas.length || filter.met || q ? ['filtered'] : [];
   const { download, downloading, error: downloadError } = useDownload(query, `${['settlement', month, role, ...(showDealer ? filter.dealers : [dealerId]), ...part].join('-')}.csv`);
 
+  const flow = useConfirm(view, retry);
+  const confirmButton = useRef<HTMLButtonElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+
   // 떠나면 열어 둔 창을 닫는다
   useEffect(() => () => setDetail(null), [role, dealerId, month]);
 
@@ -90,7 +96,16 @@ function SettlementList({ view, search }: { view: View; search: string }) {
   // 보던 정산이 새 목록에 없거나 불러오지 못했으면 잊는다. 기억해 두면 다시 나올 때 창이 저절로 열린다
   if (detail && !loading && (!opened || error)) setDetail(null);
 
-  if (error) return <LoadError role={role} message={error} onRetry={retry} onReset={found ? reset : undefined} />;
+  const confirmDialog = <ConfirmDialog role={role} month={month} found={found} flow={flow} opener={confirmButton} heading={heading} />;
+
+  // 확정한 뒤 목록을 새로 받지 못해도 확정한 결과를 알리는 창은 남는다
+  if (error)
+    return (
+      <>
+        <LoadError role={role} message={error} onRetry={retry} onReset={found ? reset : undefined} />
+        {confirmDialog}
+      </>
+    );
 
   return (
     <main data-role={role} data-cols={cols} aria-busy={loading} className={main}>
@@ -103,11 +118,17 @@ function SettlementList({ view, search }: { view: View; search: string }) {
       >
         {/* 좁은 화면의 차례: 언제 → 얼마 → 찾기 → 목록. 표가 들어가는 폭에서는 한 줄로 편다 */}
         <div className="flex flex-wrap items-center gap-x-2 gap-y-3 p-4 pb-2 fits-table:h-14 fits-table:flex-nowrap fits-table:px-6 fits-table:py-0">
-          <h2 className="order-3 flex items-center gap-2 text-body-md font-bold whitespace-nowrap fits-table:order-none">
+          <h2 ref={heading} className="order-3 flex items-center gap-2 text-body-md font-bold whitespace-nowrap fits-table:order-none">
             {/* 좁은 화면에서는 탭 이름이 이미 「정산 내역」이라 건수만 보인다 */}
             {data ? <span><span className="sr-only fits-table:not-sr-only">정산 </span>{COPY.count(data.rows.length)}</span> : <Skeleton className="h-5 w-20" />}
-            {data && <Hint text={STATUS[data.status].desc(data.confirmedAt)} className="no-underline"><ConfirmBadge status={data.status} /></Hint>}
+            {data && <Hint text={STATUS[data.status].desc(data.confirmedAt)} className="flex no-underline"><ConfirmBadge status={data.status} /></Hint>}
           </h2>
+          {/* 확정할 수 있는 사람과 달에만 API 가 version 을 준다. 자주 누르는 필터·엑셀에서 떨어뜨려 상태 옆에 둔다 */}
+          {data?.version && (
+            <button ref={confirmButton} type="button" onClick={flow.show} disabled={data.month !== month} className={cn(toolbarButton, 'order-3 border-input fits-table:order-none')}>
+              {COPY.confirm.button}
+            </button>
+          )}
           <div className="order-2 flex w-full min-w-0 gap-2 fits-table:order-none fits-table:ml-auto fits-table:w-auto fits-table:flex-1 fits-table:justify-end">
             <SearchField key={resets} view={view} cols={cols} q={q} options={data?.options} onSearch={(name) => move({ q: name })} />
             <FilterDialog view={view} filter={filter} sort={sort} onApply={move} options={data?.options ?? { dealers: [], pharmas: [] }} columns={data?.columns ?? []} cols={cols} />
@@ -179,6 +200,7 @@ function SettlementList({ view, search }: { view: View; search: string }) {
         found={found}
         onClose={() => setDetail(null)}
       />
+      {confirmDialog}
       <TopButton className="fits-table:hidden" />
     </main>
   );
