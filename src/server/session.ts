@@ -1,4 +1,4 @@
-import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
+import { createHmac, randomBytes } from 'node:crypto';
 import { errors, jwtVerify, SignJWT } from 'jose';
 import { ACCOUNTS, type Account } from '../lib/accounts.ts';
 
@@ -22,15 +22,6 @@ function secret(): Uint8Array {
   return key;
 }
 
-function same(a: string, b: string) {
-  const [x, y] = [Buffer.from(a), Buffer.from(b)];
-  return x.length === y.length && timingSafeEqual(x, y);
-}
-
-export function findAccount(id: unknown, password: unknown): Account | null {
-  if (typeof id !== 'string' || typeof password !== 'string') return null;
-  return ACCOUNTS.find((a) => a.id === id && same(a.password, password)) ?? null;
-}
 
 /** 끝나는 때 */
 export const endOf = (use: Use, at: Date) => new Date((seconds(at) + SECONDS[use]) * 1000);

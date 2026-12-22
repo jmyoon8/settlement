@@ -1,7 +1,8 @@
-import { createHash, randomUUID } from 'node:crypto';
+import { createHash, randomUUID, scrypt, timingSafeEqual } from 'node:crypto';
 import type { PoolClient } from 'pg';
 import { AppError } from '../domain/errors.ts';
-import type { Account } from '../lib/accounts.ts';
+import { promisify } from 'node:util';
+import { ACCOUNTS, type Account } from '../lib/accounts.ts';
 import { appPool, SNAPSHOT, transaction, WRITE } from './db.ts';
 import { endOf, issue, nextRefresh, verify, type Tokens } from './session.ts';
 
@@ -11,6 +12,24 @@ import { endOf, issue, nextRefresh, verify, type Tokens } from './session.ts';
 const GRACE_MS = 60_000;
 
 const hashOf = (token: string) => createHash('sha256').update(token).digest();
+
+const derive = promisify(scrypt);
+
+export async function findAccount(id: unknown, password: unknown, pool = appPool()): Promise<Account | null> {
+  if (typeof id !== 'string' || typeof password !== 'string' || password.length > 256) return null;
+  const account = ACCOUNTS.find((a) => a.id === id);
+  if (!account) return null;
+  const row = await transaction(pool, SNAPSHOT, async (client) => {
+    const result = await client.query<{ salt: string; password_hash: Buffer }>(
+      'SELECT salt, password_hash FROM demo_accounts WHERE id = $1 AND role = $2 AND dealer_id IS NOT DISTINCT FROM $3',
+      [id, account.role, account.dealerId || null],
+    );
+    return result.rows[0];
+  });
+  if (!row) return null;
+  const hash = await derive(password, row.salt, 32) as Buffer;
+  return timingSafeEqual(hash, row.password_hash) ? account : null;
+}
 
 export async function startLogin(account: Account, now = new Date(), pool = appPool()): Promise<Tokens> {
   const login = { account, login: randomUUID() };

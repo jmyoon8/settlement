@@ -4,7 +4,7 @@ export type Account = { id: string; password: string; name: string; role: Accoun
 
 /**
  * 써 보는 사람에게 로그인 화면에서 그대로 보여 주는 계정이다. 그래서 비밀번호를 감추지 않는다.
- * 실제 서비스라면 비밀번호는 해시로 바꿔 데이터베이스에 두고, 이 파일은 없어야 한다.
+ * 서버는 demo_accounts의 비밀번호 해시를 검증한다. 이 목록은 공개 체험용이다.
  */
 export const ACCOUNTS: Account[] = [
   { id: 'owner', password: 'owner1234', name: '대표', role: 'owner', dealerId: '' },

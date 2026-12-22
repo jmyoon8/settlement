@@ -4,6 +4,7 @@ import { test, type TestContext } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import type { Pool } from 'pg';
 import { settleMonth } from '../src/domain/settle.ts';
+import { ACCOUNTS } from '../src/lib/accounts.ts';
 import { migrate, readSeed, seedIfEmpty } from '../src/server/setup.ts';
 import { loadMonth } from '../src/server/store.ts';
 import { openDb } from './db.ts';
@@ -14,6 +15,16 @@ const open = async (t: TestContext, ...data: Parameters<typeof openDb>) => {
   t.after(db.drop);
   return db;
 };
+test('초기화를 반복해도 로그인 화면의 체험 계정이 DB에 한 번씩만 있다', async (t) => {
+  const { pool } = await open(t);
+  await migrate(pool);
+  const { rows } = await pool.query('SELECT id, name, role, dealer_id FROM demo_accounts');
+  assert.equal(rows.length, 14);
+  for (const { id, name, role, dealerId } of ACCOUNTS) {
+    assert.deepEqual(rows.find((row) => row.id === id), { id, name, role, dealer_id: dealerId || null });
+  }
+});
+
 const run = (file: string, url: string | undefined, ...args: string[]) => {
   // 시험에는 DATABASE_URL 이 없다(tests/test-env.ts). 이 명령에만 시험용 주소를 준다
   return spawnSync(process.execPath, [fileURLToPath(new URL(`../src/server/${file}`, import.meta.url)), ...args], { encoding: 'utf8', env: url ? { ...process.env, DATABASE_URL: url } : process.env });

@@ -81,7 +81,14 @@ Claude Code에서 구현과 감사를 서로 다른 에이전트에 맡겼습니
 
 ## 로컬에서 실행하기
 
-예시 데이터와 체험 계정이 포함되어 있습니다. 아래 두 방법 중 하나를 선택하세요.
+처음에는 터미널에서 저장소를 내려받고 프로젝트 폴더로 이동하세요. 이미 내려받았다면 `package.json`이 있는 폴더에서 시작합니다.
+
+```bash
+git clone https://github.com/jmyoon8/settlement.git
+cd settlement
+```
+
+**화면만 체험하려면 Docker로 실행한 뒤 [기본 로그인 계정](#기본-로그인-계정)으로 넘어가세요.** 코드를 수정하며 실행하려면 Node.js 방법을 사용하세요. 두 방법 모두 기본 포트가 3000이므로 하나만 실행합니다.
 
 ### Docker로 실행하기
 
@@ -91,12 +98,17 @@ Docker Compose가 있으면 아래 명령으로 앱과 PostgreSQL을 함께 실�
 docker compose up --build
 ```
 
+첫 실행은 이미지 빌드와 데이터 초기화에 시간이 걸립니다. 종료하려면 터미널에서 `Ctrl+C`를 누르세요. 다시 실행할 때는 `docker compose up`을 사용합니다. DB는 Docker 볼륨에 보존됩니다.
+
 ### Node.js로 직접 실행하기
 
 Node.js 24 이상과 PostgreSQL(18에서 검증)을 설치하고 PostgreSQL 서버를 시작합니다. 아래 예시는 로컬 기본 포트 `5432`를 사용합니다.
 
 **1. 데이터베이스 만들기**
-PostgreSQL 관리자 계정으로 `psql`에 접속해 아래 SQL을 처음 한 번 실행합니다. `change-me`는 직접 정한 비밀번호로 바꾸세요. 자동 테스트를 실행할 때만 마지막 줄의 별도 DB가 필요합니다.
+
+터미널에서 `psql -h 127.0.0.1 -U postgres -d postgres`를 실행하고 PostgreSQL 설치 시 정한 관리자 비밀번호를 입력합니다. 관리자 이름이 다르면 `-U postgres`의 `postgres`를 바꾸세요. pgAdmin에서는 **postgres → Query Tool**에서 아래 문장을 한 줄씩 실행해도 됩니다.
+
+아래 SQL은 처음 한 번만 실행합니다. `change-me`를 직접 정한 앱용 비밀번호로 바꾸세요. 마지막 줄은 자동 테스트용 DB를 만듭니다.
 
 ```sql
 CREATE ROLE settlement_app LOGIN PASSWORD 'change-me';
@@ -104,7 +116,10 @@ CREATE DATABASE settlement OWNER settlement_app ENCODING 'UTF8' TEMPLATE templat
 CREATE DATABASE settlement_test OWNER settlement_app ENCODING 'UTF8' TEMPLATE template0;
 ```
 
+SQL 실행 후 `psql`에서는 `\q`를 입력해 터미널로 돌아옵니다.
+
 **2. 환경 변수 설정하기**
+
 프로젝트 루트에 `.env.local`이 없으면 [`.env.example`](.env.example)을 복사합니다. PowerShell에서는 `Copy-Item .env.example .env.local`, macOS와 Linux에서는 `cp .env.example .env.local`을 실행합니다.
 
 ```dotenv
@@ -113,7 +128,9 @@ TEST_DATABASE_URL=postgresql://settlement_app:change-me@127.0.0.1:5432/settlemen
 JWT_SECRET=
 ```
 
-- `DATABASE_URL`은 앱과 DB 초기화에 필요합니다. 위에서 정한 비밀번호로 `change-me`를 바꾸세요. 비밀번호에 `@`, `/` 같은 문자가 포함되면 연결 주소에서 해당 문자를 URL 인코딩합니다.
+기본 설정이라면 **두 줄의 `change-me`만 1단계에서 만든 `settlement_app` 비밀번호로 바꾸고 `JWT_SECRET=`은 비워 두면 됩니다.**
+
+- `DATABASE_URL`은 앱과 DB 초기화에 필요합니다. PostgreSQL 주소나 포트가 다르면 `127.0.0.1:5432`도 바꾸세요. 비밀번호에 `@`, `/`가 포함되면 연결 주소에서는 각각 `%40`, `%2F`로 적습니다.
 - `TEST_DATABASE_URL`은 테스트용입니다. 같은 방식으로 비밀번호를 바꾸고 앱과 다른 DB를 지정하세요.
 - `JWT_SECRET`은 서버가 로그인 토큰(JWT)을 발급하고 검증할 때 쓰는 비밀키입니다. 외부 서비스 가입이나 키 발급은 필요 없습니다. 로컬에서는 비워 둬도 로그인할 수 있습니다. 이 경우 서버가 키를 자동 생성하므로 서버를 재시작할 때 다시 로그인해야 합니다. 고정하려면 아래 명령의 출력값을 `JWT_SECRET=` 뒤에 붙여 넣으세요. 키는 32바이트 이상이어야 합니다.
 
@@ -133,11 +150,38 @@ npm run dev
 
 이후에는 PostgreSQL이 실행 중이면 `npm run dev`만 실행하면 됩니다. DB 구조가 바뀌면 `npm run db:setup`을 다시 실행하세요. 기존 데이터가 있으면 예시 데이터를 다시 넣지 않습니다.
 
+### 기본 로그인 계정
+
+회원가입 없이 [로그인 화면](http://localhost:3000/login)에서 계정을 선택하거나 아래 값을 입력하세요. PostgreSQL 접속 계정과 웹 로그인 계정은 별개입니다.
+
+| 역할 | 아이디 | 비밀번호 |
+|---|---|---|
+| 대표 | `owner` | `owner1234` |
+| 정산 담당 | `accountant` | `accountant1234` |
+| 보기 전용 | `viewer` | `viewer1234` |
+| 처방 담당 | `prescriber` | `prescriber1234` |
+| 딜러 1~10 | `dealer1` ~ `dealer10` | 아이디 뒤에 `234`를 붙입니다. 예를 들어 `dealer1`은 `dealer1234`입니다. |
+
+Docker와 `npm run db:setup` 모두 첫 설정 때 기본 계정 14개를 `demo_accounts`에 등록합니다. 비밀번호는 DB에 해시로 저장하며 로그인 화면에는 체험용 비밀번호가 공개됩니다. 실제 업무 데이터에는 이 체험 계정을 사용하지 마세요.
+
 ### 실행 후 확인하기
+
+빈 DB에는 제약사 6곳, 딜러 10명, 계약 요율 28건, 처방 40건이 자동으로 들어갑니다. 2026년 10월은 처방 11건과 확정 정산 9건, 11월은 처방 29건과 미확정 정산 25건입니다. 기존 DB에서는 입력한 자료가 유지되므로 숫자가 다를 수 있습니다.
 
 1. [로그인 화면](http://localhost:3000)에서 대표 계정을 선택하고 2026년 11월 정산 내역을 엽니다.
 2. [딜러 1의 지급 기준 미충족 내역](http://localhost:3000/owner/2026-11?dealer=d-01&met=no)에서 다온약품과 한빛제약 두 건의 계산 근거를 확인합니다.
 3. 로그아웃한 뒤 딜러 1로 로그인합니다. 11월 내역에는 본인의 네 건만 표시됩니다. 10월로 이동하면 확정된 정산도 확인할 수 있습니다.
+
+4. 처방 담당으로 로그인하면 처방 목록에서 한 건씩 입력하거나 엑셀 표를 붙여 넣을 수 있습니다. 연습할 때는 미확정인 달을 선택하세요. 대표 계정으로 정산을 확정하면 그 달의 처방을 수정할 수 없습니다.
+
+### 실행이 안 될 때
+
+| 증상 | 확인할 내용 |
+|---|---|
+| DB 연결 실패 | PostgreSQL 실행 상태와 `.env.local`의 주소, 포트, 사용자명, 비밀번호를 확인합니다. |
+| 테이블이 없거나 업데이트 후 로그인이 안 됨 | Node.js로 실행 중이면 프로젝트 폴더에서 `npm run db:setup`을 실행하고 개발 서버를 다시 시작합니다. Docker라면 `docker compose up --build`로 다시 빌드합니다. |
+| 로그인 시 키 길이 오류 | `JWT_SECRET=`을 비워 두거나 위 명령으로 만든 키를 넣고 서버를 재시작합니다. |
+| 3000번 포트 사용 중 | 기존 서버를 종료하거나 `npm run dev -- -p 3001`로 실행한 뒤 [3001번 로그인 화면](http://localhost:3001/login)을 엽니다. |
 
 ### 검증 명령
 

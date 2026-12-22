@@ -2,8 +2,8 @@ import { AppError, errorBody, ERRORS } from '../../../domain/errors.ts';
 import { homeOf } from '../../../lib/accounts.ts';
 import { answer, bodyOf, checkOrigin, respond, send } from '../../../server/answer.ts';
 import { getMe } from '../../../server/api.ts';
-import { endLogin, startLogin } from '../../../server/logins.ts';
-import { cookiesOf, findAccount, tokenIn } from '../../../server/session.ts';
+import { endLogin, findAccount, startLogin } from '../../../server/logins.ts';
+import { cookiesOf, tokenIn } from '../../../server/session.ts';
 import { dealerName, latestMonth } from '../../../server/store.ts';
 
 const noStore = { 'cache-control': 'no-store' };
@@ -21,7 +21,7 @@ export const POST = (request: Request) =>
         if (error instanceof AppError && error.code === 'body_invalid') return null;
         throw error;
       })) as { id?: unknown; password?: unknown } | null; // as: 두 칸은 findAccount 가 글자인지 본다
-      const account = findAccount(body?.id, body?.password);
+      const account = await findAccount(body?.id, body?.password);
       if (!account) return { status: ERRORS.login_failed.status, headers, body: JSON.stringify(errorBody('login_failed')) };
       const home = homeOf(account, await latestMonth());
       const cookies = cookiesOf(await startLogin(account));
