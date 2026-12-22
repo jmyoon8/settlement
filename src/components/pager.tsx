@@ -11,7 +11,7 @@ export function Pager({ page, size, total, onPage }: { page: number; size: numbe
     return (
       // disabled 로 끄면 방금 누른 키보드 초점이 사라져서 aria-disabled 로 둔다
       <button type="button" aria-label={label} aria-disabled={off} onClick={() => !off && onPage(to)} className={cn(button, off ? 'cursor-default text-border-strong' : 'hover:bg-accent')}>
-        <Icon aria-hidden="true" className="size-4" />
+        <Icon aria-hidden="true" className="size-5" />
       </button>
     );
   };
@@ -28,7 +28,7 @@ export function Pager({ page, size, total, onPage }: { page: number; size: numbe
             aria-label={`${COPY.pager.page(i + 1)}, ${range}`}
             aria-current={i === page ? 'true' : undefined}
             onClick={() => onPage(i)}
-            className={cn(button, i === page ? 'bg-primary font-bold text-primary-foreground' : 'font-medium hover:bg-accent')}
+            className={cn(button, i === page ? 'bg-accent font-bold text-primary' : 'font-medium hover:bg-accent')}
           >
             {i + 1}
           </button>

@@ -151,7 +151,7 @@ function SettlementList({ view, search }: { view: View; search: string }) {
             disabled={!rows.length}
             className="order-1 flex w-full flex-col rounded-lg bg-primary px-4 py-3 text-left text-primary-foreground transition-colors duration-150 hover:bg-primary/90 fits-table:hidden"
           >
-            <span className="flex w-full items-center justify-between gap-2 font-medium break-keep">
+            <span className="flex w-full items-center justify-between gap-2 font-medium">
               {data ? `${data.columns.find((c) => c.key === focus)?.label} · ${COPY.total(rows.length, found)}` : <>&nbsp;</>}
               <ChevronRightIcon aria-hidden="true" className="size-4 shrink-0" />
             </span>
@@ -165,9 +165,9 @@ function SettlementList({ view, search }: { view: View; search: string }) {
             onClick={download}
             // 잇달아 눌러도 파일은 하나만 받는다
             disabled={!data || loading || downloading}
-            className="order-4 -mr-3 ml-auto flex h-control-sm items-center gap-1 rounded-md border border-transparent px-3 text-body-xs font-medium whitespace-nowrap transition-colors duration-150 hover:bg-accent fits-table:order-none fits-table:mx-0 fits-table:border-input"
+            className="order-4 -mr-3 ml-auto flex h-control-sm items-center gap-2 rounded-md border border-transparent px-3 text-body-xs font-medium whitespace-nowrap transition-colors duration-150 hover:bg-accent fits-table:order-none fits-table:mx-0 fits-table:border-input"
           >
-            <DownloadIcon aria-hidden="true" className="size-3.5" />
+            <DownloadIcon aria-hidden="true" className="size-4" />
             <span>
               엑셀<span className="sr-only sm:not-sr-only"> 내려받기</span>
             </span>
@@ -207,7 +207,7 @@ function SettlementList({ view, search }: { view: View; search: string }) {
           </div>
         ) : data.rows.length === 0 ? (
           <div className="flex flex-col gap-1 border-t px-4 py-16 text-center">
-            <p className="font-semibold">{found ? COPY.search.empty : COPY.empty.title}</p>
+            <p className="font-bold">{found ? COPY.search.empty : COPY.empty.title}</p>
             <p className="text-muted-foreground">{found ? COPY.search.hint : COPY.empty.desc}</p>
           </div>
         ) : (
@@ -239,17 +239,17 @@ function SettlementList({ view, search }: { view: View; search: string }) {
                   .map((c) => (
                     <div key={c.key} className="flex items-center justify-between gap-4 py-2">
                       <dt className="shrink-0 text-muted-foreground">{c.label}</dt>
-                      <dd className={cn('text-right font-medium break-keep tabular-nums', c.key === focus && 'text-heading-sm font-bold text-primary')}>
+                      <dd className={cn('text-right font-medium tabular-nums', c.key === focus && 'text-heading-sm font-bold text-primary')}>
                         {cellOf(c.key, row)}
                       </dd>
                     </div>
                   ))}
               </dl>
               <section aria-labelledby="basis" className="flex flex-col gap-3 rounded-lg bg-muted p-4">
-                <h3 id="basis" className="font-semibold">
+                <h3 id="basis" className="font-bold">
                   {COPY.basis}
                 </h3>
-                {row.steps.length === 0 ? <p className="break-keep">{row.basis}</p> : <Receipt steps={row.steps} />}
+                {row.steps.length === 0 ? <p>{row.basis}</p> : <Receipt steps={row.steps} />}
               </section>
             </>
           )}
@@ -280,14 +280,14 @@ function TotalDetail({ data, dealer, found }: { data: Settlement; dealer: string
     <>
       <DetailHead title={COPY.total(data.rows.length, found)} desc={`${dealer} · ${monthText(data.month)}`} />
       <section aria-labelledby="total-basis" className="flex flex-col gap-3 rounded-lg bg-muted p-4">
-        <h3 id="total-basis" className="font-semibold">
+        <h3 id="total-basis" className="font-bold">
           {COPY.totalBasis}
         </h3>
         <Receipt steps={data.total.steps} note={COPY.totalRounding} />
       </section>
       {data.total.panels.map((p) => (
         <section key={p.title} aria-label={p.title}>
-          <h3 className="flex justify-between gap-4 border-b border-border-strong pb-2 font-semibold">
+          <h3 className="flex justify-between gap-4 border-b border-border-strong pb-2 font-bold">
             {p.title}
             <span className="tabular-nums">
               <Money text={won(p.total)} />
@@ -295,7 +295,7 @@ function TotalDetail({ data, dealer, found }: { data: Settlement; dealer: string
           </h3>
           <ul className="divide-y">
             {p.bars.map((b, i) => (
-              <li key={i} className={cn('flex justify-between gap-4 py-1.5', b.amount === 0 && 'text-muted-foreground')}>
+              <li key={i} className={cn('flex justify-between gap-4 py-2', b.amount === 0 && 'text-muted-foreground')}>
                 {b.label}
                 <span className="tabular-nums">
                   <Money text={won(b.amount)} />
@@ -309,7 +309,7 @@ function TotalDetail({ data, dealer, found }: { data: Settlement; dealer: string
   );
 }
 
-/** 계산 근거를 영수증처럼: 단계마다 왼쪽에 이름과 식, 오른쪽에 결과. 마지막 단계가 답이다 */
+/** 계산 근거를 영수증처럼: 단계마다 왼쪽에 이름과 식, 오른쪽에 결과. 마지막 단계가 답이라 장부의 합계처럼 위에 한 줄, 아래에 두 줄을 긋는다 */
 function Receipt({ steps, note = COPY.rounding }: { steps: Step[]; note?: string }) {
   return (
     <>
@@ -317,15 +317,15 @@ function Receipt({ steps, note = COPY.rounding }: { steps: Step[]; note?: string
         {steps.map(({ label, result, op, terms }, i) => {
           const answer = i === steps.length - 1;
           return (
-            <li key={label} className={cn('flex flex-col', answer && i > 0 && 'border-t border-dashed border-border-strong pt-3')}>
+            <li key={label} className={cn('flex flex-col', answer && i > 0 && 'border-t border-border-strong pt-3')}>
               <p className={cn('flex items-baseline justify-between gap-4 whitespace-nowrap', answer ? 'font-bold' : 'font-medium')}>
                 {label}
-                <span className={cn('tabular-nums', answer && 'text-heading-sm text-primary')}>
+                <span className={cn('tabular-nums', answer && 'double-rule text-heading-sm text-primary')}>
                   <Money text={result} />
                 </span>
               </p>
               {terms.length > 0 && (
-                <p className="flex flex-wrap gap-x-1 text-body-xs text-muted-foreground tabular-nums">
+                <p className={cn('flex flex-wrap gap-x-1 text-body-xs text-muted-foreground tabular-nums', answer && 'mt-2')}>
                   {terms.map((t, at) => (
                     <span key={t.label} className="whitespace-nowrap">
                       {at > 0 && `${op} `}

@@ -24,7 +24,7 @@ type ListProps = {
   onDetail: (index: number) => void;
 };
 
-const detailButton = 'inline-flex h-control-sm items-center gap-0.5 rounded-md px-1.5 text-body-xs font-medium whitespace-nowrap text-muted-foreground transition-colors duration-150 group-hover:text-primary hover:bg-accent';
+const detailButton = 'inline-flex h-control-sm items-center rounded-md px-2 text-body-xs font-medium whitespace-nowrap text-muted-foreground transition-colors duration-150 group-hover:text-primary hover:bg-accent';
 
 const NUMERIC = new Set(['prescriptionAmount', 'received', 'payout', 'companyMargin', 'receivedRateBp', 'dealerRateBp']);
 /** 금액은 「…」로 줄이지 않는다. 숫자가 잘리면 다른 금액으로 읽힌다. 자리가 모자라면 줄을 바꾼다 */
@@ -36,12 +36,13 @@ const isZero = (row: Row) => row.payout === 0;
 const detailName = (row: Row) => `${cellOf('dealerName', row)} ${cellOf('pharmaName', row)} ${COPY.detail}`.trim();
 
 /** 색만으로 구분하지 않게 아이콘과 글자를 함께 쓴다 */
-function StatusBadge({ tone, icon: Icon, children }: { tone: 'success' | 'warning'; icon: typeof ClockIcon; children: ReactNode }) {
+function StatusBadge({ tone, icon: Icon, className, children }: { tone: 'success' | 'warning' | 'quiet'; icon: typeof ClockIcon; className?: string; children: ReactNode }) {
   return (
     <Badge
       className={cn(
-        'h-6 gap-1 rounded-sm px-2 text-body-xs font-semibold whitespace-nowrap [&>svg]:size-3.5!',
-        tone === 'success' ? 'bg-success-soft text-success' : 'bg-warning-soft text-warning',
+        'h-6 gap-1 rounded-sm px-2 text-body-xs whitespace-nowrap [&>svg]:size-4!',
+        { success: 'bg-success-soft text-success', warning: 'bg-warning-soft text-warning', quiet: 'bg-transparent font-normal text-muted-foreground' }[tone],
+        className,
       )}
     >
       <Icon aria-hidden="true" />
@@ -56,9 +57,12 @@ export const ConfirmBadge = ({ confirmed, children }: { confirmed: boolean; chil
   </StatusBadge>
 );
 
-/** 충족과 미충족은 색·아이콘·글자 셋으로 구분한다 */
+/**
+ * 눈에 띄어야 하는 미충족만 배지다. 충족은 바탕 없이 아이콘과 글자만 둔다. 둘은 아이콘과 글자로도 구분된다.
+ * 폭은 둘 다 「미충족」이 들어가는 만큼(여백·아이콘 2.375rem + 세 글자)이라 카드의 오른쪽 끝에서도 글자가 같은 자리에서 시작한다
+ */
 const Threshold = ({ met }: { met: boolean }) => (
-  <StatusBadge tone={met ? 'success' : 'warning'} icon={met ? CheckIcon : TriangleAlertIcon}>
+  <StatusBadge tone={met ? 'quiet' : 'warning'} icon={met ? CheckIcon : TriangleAlertIcon} className="min-w-[calc(2.375rem+2.625em)] justify-start">
     {cellText('thresholdMet', met)}
   </StatusBadge>
 );
@@ -76,9 +80,9 @@ export function Money({ text }: { text: string }) {
 
 // 칸마다 필요한 너비(px). 남는 폭은 이 비율로 나눠 가져 표가 옆으로 밀리지 않는다.
 // 합이 1132 라 폭 1280px 화면부터 여덟 자리 합계도 다 들어간다. 칸을 더하면 globals.css 의 fits-table 경계도 다시 본다
-const WIDTH: Record<string, number> = { dealerName: 80, pharmaName: 90, hospitals: 110, prescriptionAmount: 124, thresholdMet: 92, receivedRateBp: 100, received: 124, dealerRateBp: 94, payout: 124, companyMargin: 108 };
+const WIDTH: Record<string, number> = { dealerName: 80, pharmaName: 90, hospitals: 110, prescriptionAmount: 124, thresholdMet: 96, receivedRateBp: 102, received: 124, dealerRateBp: 94, payout: 124, companyMargin: 108 };
 const widthOf = (key: string) => WIDTH[key] ?? 100;
-const DETAIL_WIDTH = 86;
+const DETAIL_WIDTH = 80;
 
 /**
  * 네 역할이 모두 쓰는 표 하나. 칸과 차례는 API 의 columns 그대로이고, 응답에 없는 칸은 만들지 않는다.
@@ -92,7 +96,7 @@ export function SettlementTable({ columns, rows, totals, focus, showDealer, foun
   // 금액 순으로 늘어놓으면 한 딜러의 줄이 흩어진다. 그때는 이름을 묶지 않고 줄마다 적는다
   const grouped = !sort.length || sort[0]?.key === 'dealerName';
   const sameDealer = (a?: Row, b?: Row) => grouped && !!a && !!b && a.dealerId === b.dealerId;
-  const align = (key: string) => (NUMERIC.has(key) ? 'text-right tabular-nums' : key === 'thresholdMet' ? 'text-center' : 'text-left');
+  const align = (key: string) => (NUMERIC.has(key) ? 'text-right tabular-nums' : 'text-left');
 
   // 목록은 하나로 이어지고, 왼쪽 번호는 그 안의 위치다. 번호를 누르면 그 줄로 가고, 스크롤하면 번호가 따라온다
   const box = useRef<HTMLDivElement>(null);
@@ -150,7 +154,7 @@ export function SettlementTable({ columns, rows, totals, focus, showDealer, foun
                     key={c.key}
                     aria-sort={at < 0 ? undefined : desc ? 'descending' : 'ascending'}
                     style={{ width: `${(widthOf(c.key) / sum) * 100}%` }}
-                    className={cn('h-10 px-2 text-body-xs font-medium text-muted-foreground', align(c.key), i === 0 && 'pl-6', c.key === focus && 'bg-accent font-bold text-primary')}
+                    className={cn('h-10 px-2 text-body-xs font-medium text-muted-foreground', align(c.key), c.key === 'thresholdMet' && 'pl-4', i === 0 && 'pl-6', c.key === focus && 'bg-accent font-bold text-primary')}
                   >
                     <Hint
                       text={HELP[c.key]}
@@ -162,7 +166,7 @@ export function SettlementTable({ columns, rows, totals, focus, showDealer, foun
                     >
                       {at >= 0 && (
                         <span className="text-primary">
-                          <Arrow aria-hidden="true" className="inline size-3.5" />
+                          <Arrow aria-hidden="true" className="inline size-4" />
                           {/* 여러 칸으로 정렬할 때만 순위를 적는다 */}
                           {sort.length > 1 && <span className="mr-0.5 tabular-nums">{at + 1}</span>}
                         </span>
@@ -187,7 +191,7 @@ export function SettlementTable({ columns, rows, totals, focus, showDealer, foun
                   {cols.map((c, at) =>
                     c.key === 'dealerName' ? (
                       first && (
-                        <th key={c.key} scope="row" rowSpan={span} className="bg-card pr-2 pl-6 text-left align-top leading-11 font-semibold">
+                        <th key={c.key} scope="row" rowSpan={span} className="bg-card pr-2 pl-6 text-left align-top leading-11 font-bold">
                           {/* 그 딜러의 줄을 지나는 동안 이름이 머리글 밑에 남는다 */}
                           <div className="sticky top-10">
                             <Clip text={cellOf(c.key, row)} />
@@ -201,7 +205,7 @@ export function SettlementTable({ columns, rows, totals, focus, showDealer, foun
                           'px-2 py-0',
                           NUMERIC.has(c.key) ? MONEY : 'truncate',
                           align(c.key),
-                          at === 0 && 'pl-6 font-semibold',
+                          at === 0 && 'pl-6 font-bold',
                           QUIET.has(c.key) && 'text-muted-foreground',
                           c.key === focus && 'bg-accent/50 font-bold',
                           isZero(row) && NUMERIC.has(c.key) && 'font-normal text-muted-foreground',
@@ -225,7 +229,6 @@ export function SettlementTable({ columns, rows, totals, focus, showDealer, foun
                       className={detailButton}
                     >
                       {COPY.detail}
-                      <ChevronRightIcon aria-hidden="true" className="size-3.5" />
                     </button>
                   </TableCell>
                 </TableRow>
@@ -240,15 +243,22 @@ export function SettlementTable({ columns, rows, totals, focus, showDealer, foun
                   <TableCell
                     key={c.key}
                     colSpan={i === 0 ? lead : 1}
-                    className={cn('px-2 py-0 font-semibold', i === 0 ? 'truncate' : MONEY, align(c.key), i === 0 && 'pl-6', c.key === focus && 'bg-accent font-bold text-primary')}
+                    className={cn('px-2 py-0 font-bold', i === 0 ? 'truncate' : MONEY, align(c.key), i === 0 && 'pl-6', c.key === focus && 'bg-accent text-primary')}
                   >
-                    {i === 0 ? COPY.total(rows.length, found) : totals[c.key] === undefined ? '' : <Money text={won(totals[c.key] ?? 0)} />}
+                    {i === 0 ? (
+                      COPY.total(rows.length, found)
+                    ) : totals[c.key] === undefined ? (
+                      ''
+                    ) : (
+                      <span className="double-rule">
+                        <Money text={won(totals[c.key] ?? 0)} />
+                      </span>
+                    )}
                   </TableCell>
                 ))}
               <TableCell className="py-0 pr-3 pl-0 text-right">
                 <button type="button" aria-label={`${COPY.total(rows.length, found)} ${COPY.detail}`} onClick={onTotal} className={detailButton}>
                   {COPY.detail}
-                  <ChevronRightIcon aria-hidden="true" className="size-3.5" />
                 </button>
               </TableCell>
             </TableRow>

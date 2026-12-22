@@ -39,7 +39,7 @@ export function LoginScreen() {
   return (
     <main className="flex flex-1 items-center justify-center p-4 lg:p-8">
       <div className="grid w-full max-w-4xl overflow-hidden rounded-xl border bg-card shadow-card lg:grid-cols-2">
-        <section className="flex flex-col justify-center gap-6 p-6 lg:p-10">
+        <section className="flex flex-col gap-6 p-6 lg:p-8">
           <Brand />
           <div>
             <h1 className="text-heading-md font-bold">{LOGIN.title}</h1>
@@ -47,18 +47,14 @@ export function LoginScreen() {
           </div>
           <form onSubmit={submit} className="flex flex-col gap-4">
             {/* 계정이 옆에 다 있으니 브라우저가 이 주소에 저장해 둔 다른 계정을 채우지 않게 한다 */}
-            <label className="flex flex-col gap-1 text-body-sm font-semibold">
+            <label className="flex flex-col gap-1 text-body-sm font-medium">
               {LOGIN.id}
               <input className={input} value={id} onChange={(e) => setId(e.target.value)} autoComplete="off" autoCapitalize="none" spellCheck={false} required />
             </label>
-            <label className="flex flex-col gap-1 text-body-sm font-semibold">
+            <label className="flex flex-col gap-1 text-body-sm font-medium">
               {LOGIN.password}
               <input className={input} type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" required />
             </label>
-            {/* 자리를 미리 잡아 두어 오류가 떠도 버튼이 밀리지 않는다 */}
-            <p role="alert" className="min-h-6 text-body-sm text-destructive">
-              {error}
-            </p>
             <button
               type="submit"
               disabled={pending}
@@ -66,6 +62,10 @@ export function LoginScreen() {
             >
               {LOGIN.submit}
             </button>
+            {/* 버튼 아래에 한 줄 자리를 잡아 둔다. 오류가 떠도 버튼이 밀리지 않는다 */}
+            <p role="alert" className="-mb-2 min-h-6 text-body-sm text-destructive">
+              {error}
+            </p>
           </form>
         </section>
         <section aria-labelledby="accounts" className="flex flex-col gap-4 border-t bg-muted p-6 lg:border-t-0 lg:border-l lg:p-8">
@@ -82,7 +82,7 @@ export function LoginScreen() {
                   type="button"
                   disabled={pending}
                   onClick={() => void login(a.id, a.password)}
-                  className="flex min-h-12 w-full items-center gap-2 px-4 text-left text-body-sm transition-colors duration-150 -outline-offset-2! hover:bg-accent"
+                  className="flex min-h-11 w-full items-center gap-2 px-4 text-left text-body-sm transition-colors duration-150 -outline-offset-2! hover:bg-accent"
                 >
                   <span className="w-22 shrink-0 font-bold whitespace-nowrap">{a.name}</span>
                   <span className="flex min-w-0 flex-1 flex-col py-1 text-body-sm text-muted-foreground sm:flex-row sm:gap-4">

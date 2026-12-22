@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import type { InternalAxiosRequestConfig } from 'axios';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -109,6 +110,14 @@ test('머리줄: 로그아웃을 누르면 서버에 로그아웃을 알린다',
 test('이름표: 좁은 화면에서도 읽히는 이름이 있다', () => {
   render(<Brand compact />);
   expect(screen.getByText('역할별 정산')).toBeTruthy();
+});
+
+test('이름표: 파비콘과 같은 그림이다', () => {
+  const { container } = render(<Brand />);
+  const icon = readFileSync('src/app/icon.svg', 'utf8');
+  const shape = container.querySelector('path')?.getAttribute('d');
+  expect(shape).toBeTruthy();
+  expect(icon).toContain(`d="${shape}"`);
 });
 
 test('로그인 화면: 계정 13개가 모두 있고, 누르면 그 계정으로 로그인한다', async () => {
@@ -316,6 +325,13 @@ test('대시보드: 가장 중요한 금액이 맨 앞이고, 보기 전용에�
   render(<DashboardScreen view={{ role: 'viewer', dealerId: '', month: MONTH, tab: 'dashboard' }} />);
   await waitFor(() => expect(screen.getByRole('main').getAttribute('aria-busy')).toBe('false'));
   expect(text()).not.toMatch(/회사 수익|받은 수수료|처방 금액/);
+});
+
+test('대시보드: 막대마다 가장 큰 것 하나만 강조색이다', async () => {
+  render(<DashboardScreen view={{ ...owner, tab: 'dashboard' }} />);
+  const panel = (await screen.findByRole('heading', { name: '딜러별 회사 수익' })).closest('section')!;
+  const bars = within(panel).getAllByRole('listitem').map((li) => li.querySelector<HTMLElement>('[style]')!);
+  expect(bars.map((b) => [b.style.width === '100%', b.classList.contains('bg-primary')])).toEqual([[true, true], [false, false]]);
 });
 
 test('불러오는 중과 오류: 글로 알리고, 다시 시도를 부른다', async () => {

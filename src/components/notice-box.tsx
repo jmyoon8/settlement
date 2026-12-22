@@ -20,7 +20,7 @@ export function NoticeBox({ role, dealerId }: Pick<View, 'role' | 'dealerId'>) {
         aria-label={COPY.notice.title}
         className="flex h-11 w-9 items-center justify-center rounded-lg text-header-muted transition-colors duration-150 hover:text-header-foreground aria-expanded:text-header-foreground"
       >
-        <BellIcon aria-hidden="true" className="size-4.5" />
+        <BellIcon aria-hidden="true" className="size-5" />
       </PopoverTrigger>
       <PopoverContent data-role={role} align="end" sideOffset={8} className="w-80 max-w-[calc(100vw-2rem)] gap-0 overflow-hidden rounded-xl p-0 text-body-sm shadow-pop">
         <PopoverTitle className="px-4 py-3 text-body-md font-bold">{COPY.notice.title}</PopoverTitle>
@@ -70,12 +70,12 @@ function Notice({ notice: { month, status, confirmedAt, count, focus, notice }, 
   return (
     <details name="notice" open={open} className="group">
       <summary className="flex min-h-12 cursor-pointer list-none items-center gap-2 px-4 transition-colors duration-150 -outline-offset-2! hover:bg-accent [&::-webkit-details-marker]:hidden">
-        <span className="font-semibold whitespace-nowrap tabular-nums">{monthText(month)}</span>
+        <span className="font-bold whitespace-nowrap tabular-nums">{monthText(month)}</span>
         {count > 0 && <ConfirmBadge confirmed={status === 'confirmed'}>{STATUS[status].badge}</ConfirmBadge>}
         <ChevronDownIcon aria-hidden="true" className="ml-auto size-4 text-muted-foreground transition-transform duration-150 group-open:rotate-180" />
       </summary>
       <div className="flex flex-col gap-3 px-4 pb-4">
-        <p className="text-body-xs break-keep text-muted-foreground">{count ? STATUS[status].desc(confirmedAt) : COPY.empty.title}</p>
+        <p className="text-body-xs text-muted-foreground">{count ? STATUS[status].desc(confirmedAt) : COPY.empty.title}</p>
         {count > 0 && (
           <dl className="flex flex-col gap-1 rounded-lg bg-muted p-3">
             {/* 응답에 있는 합계만 쓴다. 못 보는 금액은 줄도 생기지 않는다 */}
@@ -91,7 +91,7 @@ function Notice({ notice: { month, status, confirmedAt, count, focus, notice }, 
         )}
         {!!notice.missed && (
           <p className="flex items-center gap-1 text-body-xs text-warning">
-            <TriangleAlertIcon aria-hidden="true" className="size-3.5 shrink-0" />
+            <TriangleAlertIcon aria-hidden="true" className="size-4 shrink-0" />
             {COPY.notice.missed(notice.missed)}
           </p>
         )}

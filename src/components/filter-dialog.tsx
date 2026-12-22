@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, type ReactNode } from 'react';
-import { CheckIcon, SlidersHorizontalIcon, XIcon } from 'lucide-react';
+import { CheckIcon, XIcon } from 'lucide-react';
 import { COPY } from '@/components/copy';
 import { Dialog, DialogClose, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import type { View } from '@/lib/routes';
@@ -25,7 +25,6 @@ export function FilterDialog(props: Props) {
         aria-label={count ? `${COPY.filter.title}, ${count}개 적용 중` : COPY.filter.title}
         className={cn('flex h-control-sm shrink-0 items-center gap-1 rounded-md border border-input px-3 text-body-xs font-medium whitespace-nowrap transition-colors duration-150 hover:bg-accent', count > 0 && 'border-primary bg-accent text-primary')}
       >
-        <SlidersHorizontalIcon aria-hidden="true" className="size-3.5" />
         {COPY.filter.title}
         {count > 0 && <span className="font-bold tabular-nums">{count}</span>}
       </button>
@@ -116,7 +115,7 @@ function FilterForm({ view, filter, sort, onApply, options, columns, onDone }: P
         >
           {COPY.filter.reset}
         </button>
-        <button type="submit" className="h-control flex-1 rounded-lg bg-primary font-semibold text-primary-foreground transition-colors duration-150 hover:bg-primary/90">
+        <button type="submit" className="h-control flex-1 rounded-lg bg-primary font-bold text-primary-foreground transition-colors duration-150 hover:bg-primary/90">
           {COPY.filter.apply}
         </button>
       </div>
@@ -126,14 +125,14 @@ function FilterForm({ view, filter, sort, onApply, options, columns, onDone }: P
 
 const Group = ({ title, note, className, children }: { title: string; note?: string; className?: string; children: ReactNode }) => (
   <fieldset className={className}>
-    <legend className="mb-2 font-semibold">{title}</legend>
-    {note && <p className="-mt-1 mb-2 break-keep text-body-xs text-muted-foreground">{note}</p>}
+    <legend className="mb-2 font-bold">{title}</legend>
+    {note && <p className="-mt-1 mb-2 text-body-xs text-muted-foreground">{note}</p>}
     <div className="flex flex-wrap gap-2">{children}</div>
   </fieldset>
 );
 
 const chip = (on: boolean) =>
-  cn('flex h-control cursor-pointer items-center gap-1 rounded-md border px-3 whitespace-nowrap transition-colors duration-150', on ? 'border-primary bg-accent font-semibold text-primary' : 'border-input hover:bg-accent');
+  cn('flex h-control cursor-pointer items-center gap-1 rounded-md border px-3 whitespace-nowrap transition-colors duration-150', on ? 'border-primary bg-accent font-medium text-primary' : 'border-input hover:bg-accent');
 
 /** 여러 개를 고르는 조각. 고른 것은 색과 체크 표시로 함께 알린다 */
 const Chip = ({ checked, onChange, children }: { checked: boolean; onChange: () => void; children: ReactNode }) => (

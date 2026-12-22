@@ -29,12 +29,12 @@ export function SearchBox({ role, cols, label, value, names, onType, onSearch }:
     >
       <label className="relative min-w-0 flex-1 fits-table:max-w-64">
         <span className="sr-only">{label} 검색</span>
-        <SearchIcon aria-hidden="true" className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
+        <SearchIcon aria-hidden="true" className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
         <Autocomplete.Input
           type="search"
           placeholder={label}
           maxLength={50}
-          className="h-control-sm w-full truncate rounded-md border border-input bg-card pr-2 pl-8 text-body-xs placeholder:text-muted-foreground"
+          className="h-control-sm w-full truncate rounded-md border border-input bg-card pr-2 pl-9 text-body-xs placeholder:text-muted-foreground"
         />
       </label>
       {value.trim() && (
@@ -44,7 +44,7 @@ export function SearchBox({ role, cols, label, value, names, onType, onSearch }:
               <Autocomplete.Empty className="px-4 py-3 text-muted-foreground empty:hidden">{COPY.search.none}</Autocomplete.Empty>
               <Autocomplete.List className="max-h-(--available-height) overflow-y-auto p-1 empty:p-0">
                 {(item: Suggestion) => (
-                  <Autocomplete.Item key={item.kind + item.label} value={item} className="flex min-h-control cursor-pointer items-center justify-between gap-3 rounded-md px-3 data-highlighted:bg-accent">
+                  <Autocomplete.Item key={item.kind + item.label} value={item} className="flex min-h-control cursor-pointer items-center justify-between gap-3 rounded-sm px-3 data-highlighted:bg-accent">
                     <span className="truncate font-medium">{item.label}</span>
                     <span className="shrink-0 text-body-xs text-muted-foreground">{item.kind}</span>
                   </Autocomplete.Item>

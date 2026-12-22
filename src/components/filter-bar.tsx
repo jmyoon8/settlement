@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import dayjs from 'dayjs';
-import { CalendarIcon, ChevronLeftIcon, ChevronRightIcon } from 'lucide-react';
+import { ChevronLeftIcon, ChevronRightIcon } from 'lucide-react';
 import { LinkPending } from '@/components/link-pending';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { hrefOf, MONTHS, type View } from '@/lib/routes';
@@ -12,7 +12,7 @@ import { cn } from '@/lib/utils';
 import { monthText } from '@/views/format';
 
 const trigger =
-  'flex h-full items-center justify-center gap-1 text-body-xs font-medium whitespace-nowrap transition-colors duration-150 -outline-offset-2! hover:bg-accent';
+  'flex h-full items-center justify-center text-body-xs font-medium whitespace-nowrap transition-colors duration-150 -outline-offset-2! hover:bg-accent';
 const yearButton = 'flex size-control items-center justify-center rounded-md transition-colors duration-150 hover:bg-accent';
 
 /** 달 고르기. 고르면 주소가 바뀌고, 목록의 조건(search)은 그대로 들고 간다. 다른 조건은 필터 창(filter-dialog.tsx)에 있다 */
@@ -46,7 +46,6 @@ function MonthFilter({ view, search }: { view: View; search: string }) {
         }}
       >
         <PopoverTrigger className={cn(trigger, 'min-w-0 flex-1 px-0 lg:w-32 lg:px-2 lg:flex-none')} aria-label={`달 고르기, 지금 ${monthText(view.month)}`}>
-          <CalendarIcon aria-hidden="true" className="size-3.5 text-muted-foreground" />
           <span className="tabular-nums">{monthText(view.month)}</span>
         </PopoverTrigger>
         <PopoverContent data-role={view.role} sideOffset={8} className="w-72 gap-2 rounded-xl p-3 shadow-pop">
@@ -121,7 +120,7 @@ function StepLink({ href, label, icon: Icon }: { href: string | null; label: str
       aria-disabled={!href}
       className={cn(size, 'transition-colors duration-150 -outline-offset-2!', href ? 'hover:bg-accent' : 'cursor-default text-border-strong')}
     >
-      <Icon aria-hidden="true" className="size-4" />
+      <Icon aria-hidden="true" className="size-5" />
       <LinkPending />
     </Link>
   );

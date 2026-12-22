@@ -65,11 +65,11 @@ export function LoadError({ role, message, onRetry }: { role: Role; message: str
   return (
     <main data-role={role} className={main}>
       <div role="alert" className={cn(card, 'flex flex-col items-center gap-4 p-8 text-center')}>
-        <p className="font-semibold break-keep text-destructive">{message}</p>
+        <p className="font-medium text-destructive">{message}</p>
         <button
           type="button"
           onClick={onRetry}
-          className="h-control rounded-lg bg-primary px-6 font-semibold text-primary-foreground transition-colors duration-150 hover:bg-primary/90"
+          className="h-control rounded-lg bg-primary px-6 font-bold text-primary-foreground transition-colors duration-150 hover:bg-primary/90"
         >
           {COPY.retry}
         </button>
