@@ -11,21 +11,34 @@ const owner = { role: 'owner', dealerId: '', month } as const;
 
 /** 네트워크 자리에 답을 끼운다. null 이면 연결이 끊긴 것이다 */
 type Answer = { status?: number; viewer?: string; body?: unknown } | null;
-function wire(t: TestContext, answer: () => Answer) {
+function wire(t: TestContext, answer: (url: string) => Answer | Promise<Answer>) {
   const sent: InternalAxiosRequestConfig[] = [];
   const before = api.defaults.adapter!;
   t.after(() => {
     api.defaults.adapter = before;
   });
   api.defaults.adapter = async (config) => {
-    sent.push(config);
-    const a = answer();
+    // 끝없이 묻는 잘못이면 시험이 멈춰 서지 않고 실패하게 한다
+    if (sent.push(config) > 100) assert.fail('요청이 끝나지 않습니다');
+    const a = await answer(config.url ?? '');
     if (!a) throw new TypeError('network');
     const { status = 200, viewer, body = {} } = a;
     const data = config.responseType === 'blob' ? new Blob([typeof body === 'string' ? body : JSON.stringify(body)]) : body;
     return { data, status, statusText: '', headers: new AxiosHeaders(viewer ? { 'x-viewer': viewer } : {}), config };
   };
   return sent;
+}
+
+/** 브라우저 자리. 옮겨 간 주소를 모은다 */
+function browser(t: TestContext) {
+  const went: string[] = [];
+  const kept = new Map<string, string>();
+  t.after(() => Reflect.deleteProperty(globalThis, 'window'));
+  Object.defineProperty(globalThis, 'window', {
+    configurable: true,
+    value: { location: { assign: (to: string) => went.push(to) }, sessionStorage: { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => kept.set(k, v), removeItem: (k: string) => kept.delete(k) } },
+  });
+  return went;
 }
 
 test('화면의 요청: 역할은 보내지 않고, 좁히는 딜러만 조건으로 보낸다', async (t) => {
@@ -70,13 +83,7 @@ test('화면의 요청: 다른 탭에서 계정이 바뀌었으면 그 계정의
 });
 
 test('화면의 요청: 로그인 화면으로는 한 번만 보내고, 누구의 값인지 모르는 답에는 오류만 보인다(무한 새로 고침 방지)', async (t) => {
-  const went: string[] = [];
-  const kept = new Map<string, string>();
-  t.after(() => Reflect.deleteProperty(globalThis, 'window'));
-  Object.defineProperty(globalThis, 'window', {
-    configurable: true,
-    value: { location: { assign: (to: string) => went.push(to) }, sessionStorage: { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => kept.set(k, v), removeItem: (k: string) => kept.delete(k) } },
-  });
+  const went = browser(t);
   let answer: Answer = {};
   wire(t, () => answer);
   const ask = () => requestSettlement(owner);
@@ -118,6 +125,92 @@ test('내 이름 요청: 지금 계정의 이름만 쓰고, 그사이 계정이 
     answer = other;
     assert.equal(await ask(), null);
   }
+});
+
+const REFRESH = '/api/session/refresh';
+const urls = (sent: InternalAxiosRequestConfig[]) => sent.map((c) => c.url);
+
+test('갱신: 401 이면 한 번 갱신하고 같은 요청을 한 번만 다시 보낸다. 엑셀과 이름도 같다', async (t) => {
+  const went = browser(t);
+  for (const [ask, url] of [[() => requestSettlement(owner), '/api/settlements/2026-11?format=json'], [() => requestDashboard(owner), '/api/dashboard/2026-11'], [() => downloadSettlement(owner), '/api/settlements/2026-11?format=csv'], [() => myName('owner', new AbortController().signal), '/api/session']] as const) {
+    let fresh = false;
+    const sent = wire(t, (to) => {
+      if (to === REFRESH) fresh = true;
+      return to === REFRESH ? { status: 204 } : fresh ? { viewer: 'owner', body: { name: '대표' } } : { status: 401 };
+    });
+    assert.ok(await ask());
+    assert.deepEqual(urls(sent), [url, REFRESH, url]);
+    assert.equal(sent[1]?.method, 'post');
+  }
+  assert.deepEqual(went, []);
+});
+
+test('갱신: 여러 요청이 함께 401 을 받아도 갱신은 한 번이다. 갱신이 끝난 뒤 늦게 401 을 받은 요청은 다시 보내기만 한다', async (t) => {
+  let fresh = false;
+  let late = () => {};
+  const held = new Promise<void>((done) => (late = done));
+  const sent = wire(t, async (to) => {
+    if (to === REFRESH) {
+      await new Promise((done) => setTimeout(done, 5));
+      fresh = true;
+      return { status: 204 };
+    }
+    if (fresh) return { viewer: 'owner' };
+    if (to.startsWith('/api/dashboard')) await held;
+    return { status: 401 };
+  });
+  const slow = requestDashboard(owner);
+  await Promise.all([requestSettlement(owner), downloadSettlement(owner), requestSettlement(owner)]);
+  late();
+  await slow;
+  assert.equal(urls(sent).filter((u) => u === REFRESH).length, 1);
+  assert.equal(sent.length, 9);
+});
+
+test('갱신: 새로 받아도 또 401 이면 더 갱신하지 않고 로그인 화면으로 한 번만 간다(무한 반복 방지)', async (t) => {
+  const went = browser(t);
+  const sent = wire(t, (to) => (to === REFRESH ? { status: 204 } : { status: 401 }));
+  await assert.rejects(requestSettlement(owner));
+  assert.deepEqual([urls(sent).length, went], [3, ['/login']]);
+  for (let i = 0; i < 5; i++) await assert.rejects(requestSettlement(owner));
+  assert.deepEqual([sent.length, went], [18, ['/login']]);
+});
+
+test('갱신: 로그인이 끝났으면 다시 묻지 않고 로그인 화면으로 간다', async (t) => {
+  const went = browser(t);
+  const sent = wire(t, () => ({ status: 401 }));
+  await assert.rejects(requestSettlement(owner));
+  assert.deepEqual([urls(sent), went], [['/api/settlements/2026-11?format=json', REFRESH], ['/login']]);
+});
+
+test('갱신: 서버가 잠깐 안 되면 로그인 화면으로 보내지 않고 오류를 보인다', async (t) => {
+  const went = browser(t);
+  for (const [answer, message] of [[{ status: 503, body: { error: { message: '잠시 뒤에' } } }, '잠시 뒤에'], [null, '']] as [Answer, string][]) {
+    const sent = wire(t, (to) => (to === REFRESH ? answer : { status: 401 }));
+    await assert.rejects(requestSettlement(owner), (e: Error) => e.message === message);
+    assert.equal(sent.length, 2);
+  }
+  assert.deepEqual(went, []);
+});
+
+test('갱신: 그사이 계정이 바뀌었으면 새 계정의 값을 옛 화면에 주지 않는다', async (t) => {
+  const went = browser(t);
+  let fresh = false;
+  wire(t, (to) => {
+    if (to === REFRESH) fresh = true;
+    return to === REFRESH ? { status: 204 } : fresh ? { viewer: 'owner', body: { rows: [] } } : { status: 401 };
+  });
+  await assert.rejects(requestSettlement({ role: 'dealer', dealerId: 'd-02', month }));
+  assert.deepEqual(went, ['/login']);
+  fresh = false;
+  assert.equal(await myName('dealer/d-02', new AbortController().signal), null);
+});
+
+test('갱신: 로그인과 로그아웃 요청은 갱신하지 않는다', async (t) => {
+  const sent = wire(t, () => ({ status: 401 }));
+  await login('owner', 'x');
+  await logout();
+  assert.deepEqual(urls(sent), ['/api/session', '/api/session']);
 });
 
 test('날짜: 확정한 날은 어느 나라 컴퓨터에서나 한국 날짜다', () => {

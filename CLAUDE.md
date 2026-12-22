@@ -94,7 +94,7 @@ CSO(의약품 판매대행) 월 정산을 계산하고, 보는 사람의 역할�
 
 - 공개 범위와 금액의 정확성, 그 테스트가 화면 꾸미기보다 먼저다.
 - 늦어지면 화면 꾸미기부터 줄인다. 공개 범위 테스트는 줄이지 않는다.
-- 중심이 되는 API 는 정산 API 다. 같은 결과를 묶어 주는 대시보드 API 를 하나 더 둔다(사용자가 정함). 화면은 「대시보드」와 「정산 내역」 두 탭이고 주소를 역할·딜러·달로 나눈다(`/owner/dashboard/2026-11`, `/dealer/d-02/2026-11`, 사용자가 정함). 주소마다 `src/app` 에 폴더가 있고, 목록의 검색·필터·정렬은 `?` 뒤에 둔다(사용자가 정함). 탭마다 자기 API 를 실제로 호출한다. 시험용 계정 13개로 로그인한다(사용자가 정함). 배포는 만들지 않는다. 자료는 PostgreSQL 에 둔다(사용자가 정함).
+- 중심이 되는 API 는 정산 API 다. 같은 결과를 묶어 주는 대시보드 API 를 하나 더 둔다(사용자가 정함). 화면은 「대시보드」와 「정산 내역」 두 탭이고 주소를 역할·딜러·달로 나눈다(`/owner/dashboard/2026-11`, `/dealer/d-02/2026-11`, 사용자가 정함). 주소마다 `src/app` 에 폴더가 있고, 목록의 검색·필터·정렬은 `?` 뒤에 둔다(사용자가 정함). 탭마다 자기 API 를 실제로 호출한다. 시험용 계정 13개로 로그인하고, JWT 액세스 토큰(1일)과 리프레시 토큰(7일)을 HttpOnly 쿠키에만 둔다(사용자가 정함). 배포는 만들지 않는다. 자료는 PostgreSQL 에 둔다(사용자가 정함).
 - 요구사항에 없는 규칙은 가정이다. 정한 가정은 `문서/README.md` 에 남긴다.
 
 ## 3. 스택과 명령
@@ -115,10 +115,10 @@ Next.js 16(App Router, Cache Components 켜짐) · React 19 · TypeScript strict
 
 ```
 화면  src/app 의 주소별 폴더([role], dealer, login), src/components, src/lib
-  │   HTTP 로만: GET /api/settlements/2026-11, GET /api/dashboard/2026-11, GET·POST·DELETE /api/session
+  │   HTTP 로만: GET /api/settlements/2026-11, GET /api/dashboard/2026-11, GET·POST·DELETE /api/session, POST /api/session/refresh
 껍데기 src/app/api/**/route.ts, src/proxy.ts   요청을 읽어 넘기기만
   │
-서버  src/server   DB 읽기와 확정(db·store), 쿠키와 보는 사람(session·viewer), 검색·필터(narrow), 응답(api·answer), 준비·확정 CLI
+서버  src/server   DB 읽기와 확정(db·store), 토큰과 로그인(session·logins), 보는 사람(viewer), 검색·필터(narrow), 응답(api·answer), 준비·확정 CLI
   │
 출력  src/views    가린 결과 → 대시보드·합계 상세·근거 문장·CSV·알림 글자
   │
@@ -131,7 +131,7 @@ Next.js 16(App Router, Cache Components 켜짐) · React 19 · TypeScript strict
 - `src/components/` 는 화면마다 폴더(`layout`·`login`·`dashboard`·`settlement`)를 두고, 두 폴더 이상이 쓰는 부품과 훅만 `common/` 에 모은다. 문구는 `copy.ts`, 함께 쓰는 클래스는 `styles.ts`, `ui/` 는 shadcn 원본이다. `src/lib/` 에는 화면이 쓰는 순수 함수를 둔다: 주소 규칙, 목록 조건, 계정, API 부르기(axios 는 `api.ts` 에서만), 정렬, 글자 크기.
 - 문서는 `문서/`, 화면 기준과 작업 기록은 `docs/` 에 둔다. 동작이나 구조를 바꾸면 같은 커밋에서 이 둘과 실행계획의 체크리스트·10절도 맞춘다.
 - 자료는 PostgreSQL 에 있다. 표·제약 조건·확정한 달을 지키는 트리거는 `db/migrations/번호_이름.sql` 이고, 이미 돌린 파일은 고치지 말고 새 번호로 더한다. `data/seed.json` 과 `data/confirmed.json` 은 `db:setup` 이 빈 DB 에 넣는 예시 원본이다(손으로 고치지 않는다).
-- 접속 정보는 `.env.local` 의 `DATABASE_URL`(앱)과 `TEST_DATABASE_URL`(시험)에만 둔다. 읽거나 찍지 않는다.
+- 접속 정보는 `.env.local` 의 `DATABASE_URL`(앱)과 `TEST_DATABASE_URL`(시험)에, 토큰의 서명 열쇠는 `JWT_SECRET` 에만 둔다. 읽거나 찍지 않는다.
 - 이 구조를 고른 이유: 가장 중요한 계산과 공개 범위를 Next 없이 바로 시험할 수 있다. 화면이 하나라 기능별 폴더(FSD), 서버 액션, 저장소 인터페이스 같은 층은 만들지 않는다.
 
 ## 5. 일하는 법

@@ -4,7 +4,9 @@ import { after, before } from 'node:test';
 import { Pool } from 'pg';
 import type { Dataset } from '../src/domain/types.ts';
 import { appPool, createPool } from '../src/server/db.ts';
+import { startLogin } from '../src/server/logins.ts';
 import { migrate, readSeed, seedIfEmpty } from '../src/server/setup.ts';
+import { accountOf } from './fixtures.ts';
 
 /** 시험마다 새 schema 를 만들고 끝나면 지운다. 다른 시험이나 앱의 자료와 섞이지 않는다 */
 export async function openDb(data?: Dataset) {
@@ -43,4 +45,10 @@ export function seededApp() {
     await appPool().end();
     await db.drop();
   });
+}
+
+/** 이 계정으로 정말 로그인한 쿠키. seededApp 을 부른 시험에서 쓴다 */
+export async function loginCookie(id: string) {
+  const { access, refresh } = await startLogin(accountOf(id));
+  return `settlement_access=${access}; settlement_refresh=${refresh}`;
 }

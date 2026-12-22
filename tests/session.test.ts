@@ -1,19 +1,41 @@
 import assert from 'node:assert/strict';
-import { createHmac } from 'node:crypto';
 import { test } from 'node:test';
+import { GET as DASHBOARD } from '../src/app/api/dashboard/[month]/route.ts';
+import { POST as REFRESH } from '../src/app/api/session/refresh/route.ts';
 import { DELETE, GET as ME, POST } from '../src/app/api/session/route.ts';
 import { GET } from '../src/app/api/settlements/[month]/route.ts';
 import { ACCOUNTS, canOpen } from '../src/lib/accounts.ts';
-import { accountOf, issueToken } from '../src/server/session.ts';
+import { appPool } from '../src/server/db.ts';
 import { seededApp } from './db.ts';
+import { accountOf, cookieOf as strangerOf } from './fixtures.ts';
 
 seededApp();
 
 const login = (body: unknown) => POST(new Request('http://localhost/api/session', { method: 'POST', body: typeof body === 'string' ? body : JSON.stringify(body) }));
 const settlement = (headers: Record<string, string>, query = '') =>
   GET(new Request(`http://localhost/api/settlements/2026-11${query}`, { headers }), { params: Promise.resolve({ month: '2026-11' }) });
-const cookieOf = async (id: string, password: string) => ((await login({ id, password })).headers.get('set-cookie') ?? '').split(';')[0] ?? '';
 const quiet = (t: { mock: typeof test.mock }) => t.mock.method(console, 'error', () => {});
+
+/** 브라우저가 답의 쿠키를 받아 다음 요청에 싣는 모양 */
+const cookiesIn = (res: Response) => res.headers.getSetCookie().map((c) => c.split(';')[0]!).join('; ');
+const cookieOf = async (id: string, password: string) => cookiesIn(await login({ id, password }));
+const tokensOf = (cookie: string) => {
+  const [access, refresh] = cookie.split('; ').map((c) => c.split('=')[1]!) as [string, string];
+  return { access, refresh };
+};
+const refresh = (cookie: string) => REFRESH(new Request('http://localhost/api/session/refresh', { method: 'POST', headers: { cookie } }));
+const logout = (cookie: string) => DELETE(new Request('http://localhost/api/session', { method: 'DELETE', headers: { cookie } }));
+/** 로그인해야 하는 API 모두: 정산(JSON·CSV), 대시보드, 내 이름 */
+const statuses = async (cookie: string) => {
+  const dashboard = DASHBOARD(new Request('http://localhost/api/dashboard/2026-11', { headers: { cookie } }), { params: Promise.resolve({ month: '2026-11' }) });
+  const all = await Promise.all([settlement({ cookie }), settlement({ cookie }, '?format=csv'), dashboard, ME(new Request('http://localhost/api/session', { headers: { cookie } }))]);
+  return all.map((res) => res.status);
+};
+const OPEN = [200, 200, 200, 200];
+const SHUT = [401, 401, 401, 401];
+const CLEARED = ['settlement_access=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0', 'settlement_refresh=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0'];
+/** 앱의 DB 가 잠깐 안 되는 때 */
+const dbDown = (t: { mock: typeof test.mock }) => t.mock.method(appPool(), 'connect', () => Promise.reject(new Error('down')));
 
 test('로그인: 계정마다 자기 역할의 정산만 받는다', async () => {
   for (const { id, password, role, dealerId } of ACCOUNTS) {
@@ -33,11 +55,14 @@ test('내 이름: 로그인한 본인의 이름만 주고, 다른 딜러의 이�
   assert.equal((await me({ 'x-role': 'dealer', 'x-dealer-id': 'd-01' })).status, 401);
 });
 
-test('로그인: 쿠키는 스크립트가 읽지 못하고 다른 사이트의 요청에 실리지 않는다', async () => {
+test('로그인: 쿠키는 스크립트가 읽지 못하고 다른 사이트의 요청에 실리지 않는다. 본문에는 토큰이 없다', async () => {
   const res = await login({ id: 'owner', password: 'owner1234' });
   assert.equal(res.status, 200);
   assert.deepEqual(await res.json(), { home: '/owner/dashboard/2026-11' });
-  assert.match(res.headers.get('set-cookie') ?? '', /^settlement_session=[^;]+; Path=\/; HttpOnly; SameSite=Lax; Max-Age=28800$/);
+  const [access, long, ...rest] = res.headers.getSetCookie();
+  assert.match(access ?? '', /^settlement_access=[^;]+; Path=\/; HttpOnly; SameSite=Lax; Max-Age=86400$/);
+  assert.match(long ?? '', /^settlement_refresh=[^;]+; Path=\/; HttpOnly; SameSite=Lax; Max-Age=604800$/);
+  assert.deepEqual(rest, []);
 });
 
 test('로그인: 틀린 비밀번호·없는 계정·깨진 요청은 같은 문장으로 거절하고 쿠키를 주지 않는다', async () => {
@@ -51,7 +76,7 @@ test('로그인: 틀린 비밀번호·없는 계정·깨진 요청은 같은 문
 
 test('정산 API: 로그인하지 않으면 역할 헤더를 보내도 거절한다', async (t) => {
   quiet(t);
-  for (const headers of [{}, { 'x-role': 'owner' }, { 'x-role': 'dealer', 'x-dealer-id': 'd-01' }, { cookie: 'settlement_session=owner' }, { cookie: 'settlement_session=' }] as Record<string, string>[]) {
+  for (const headers of [{}, { 'x-role': 'owner' }, { 'x-role': 'dealer', 'x-dealer-id': 'd-01' }, { cookie: 'settlement_access=owner' }, { cookie: 'settlement_access=' }] as Record<string, string>[]) {
     const res = await settlement(headers);
     assert.equal(res.status, 401);
     assert.deepEqual(Object.fromEntries(res.headers), { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
@@ -66,37 +91,101 @@ test('정산 API: 로그인한 딜러가 헤더나 조건으로 역할을 바꿀
   assert.equal(await (await settlement({ cookie, 'x-role': 'dealer', 'x-dealer-id': 'd-01' }, '?dealer=d-01&dealer=d-03')).text(), mine);
 });
 
-test('세션: 글자를 바꾸거나 시간이 지나면 무효다', () => {
-  const now = Date.parse('2026-12-13T12:00:00Z');
-  const token = issueToken('dealer1', now);
-  assert.equal(accountOf(token, now)?.id, 'dealer1');
-  assert.equal(accountOf(token, now + 8 * 3600_000 - 1)?.id, 'dealer1');
-  assert.equal(accountOf(token, now + 8 * 3600_000), null);
-  for (const bad of [token.replace('dealer1', 'owner'), token.replace(/\d{13}/, '9999999999999'), token.slice(0, -1), `${token}x`, '..', 'owner.9999999999999.', undefined]) assert.equal(accountOf(bad, now), null, String(bad));
+test('로그인한 사람의 API: DB 에 없는 로그인, 끝난 액세스 토큰, 리프레시 토큰으로는 열리지 않는다', async (t) => {
+  quiet(t);
+  const { access, refresh: long } = tokensOf(await cookieOf('owner', 'owner1234'));
+  assert.deepEqual(await statuses(`settlement_access=${access}`), OPEN);
+  for (const cookie of [await strangerOf('owner'), await strangerOf('owner', 'access', new Date(Date.now() - 86_400_000)), `settlement_access=${long}`, `settlement_refresh=${long}`]) assert.deepEqual(await statuses(cookie), SHUT);
 });
 
-test('세션: 열쇠가 빈 글자로 들어와도 빈 열쇠로 서명하지 않는다', (t) => {
-  const before = process.env.SESSION_SECRET;
-  t.after(() => {
-    process.env.SESSION_SECRET = before;
-  });
-  process.env.SESSION_SECRET = '';
-  const body = 'owner.9999999999999';
-  assert.equal(accountOf(`${body}.${createHmac('sha256', '').update(body).digest('base64url')}`), null);
-  assert.equal(accountOf(issueToken('owner'))?.id, 'owner');
+test('로그아웃: 쿠키를 지우고, 복사해 둔 두 토큰도 바로 못 쓴다. 다른 기기의 로그인은 그대로다', async (t) => {
+  quiet(t);
+  const [here, there] = [await cookieOf('owner', 'owner1234'), await cookieOf('owner', 'owner1234')];
+  assert.deepEqual(await statuses(here), OPEN);
+  const res = await logout(here);
+  assert.deepEqual([res.status, await res.text(), res.headers.getSetCookie()], [204, '', CLEARED]);
+  assert.deepEqual(await statuses(here), SHUT);
+  assert.equal((await refresh(here)).status, 401);
+  assert.deepEqual(await statuses(there), OPEN);
+  assert.equal((await refresh(there)).status, 204);
 });
 
-test('로그아웃: 쿠키를 지운다', async () => {
-  const res = DELETE();
-  assert.equal(res.status, 204);
-  assert.match(res.headers.get('set-cookie') ?? '', /^settlement_session=; .*Max-Age=0$/);
+test('로그아웃: 리프레시 토큰만 남았어도 되고 갱신 전의 액세스 토큰까지 끊긴다. 쿠키가 없거나 이미 끝났어도 된다', async (t) => {
+  quiet(t);
+  const old = await cookieOf('dealer2', 'dealer2234');
+  const now = cookiesIn(await refresh(old));
+  assert.deepEqual([await statuses(old), await statuses(now)], [OPEN, OPEN]);
+  assert.equal((await logout(`settlement_refresh=${tokensOf(now).refresh}`)).status, 204);
+  assert.deepEqual([await statuses(old), await statuses(now)], [SHUT, SHUT]);
+  for (const cookie of ['', 'settlement_access=x; settlement_refresh=y', now]) {
+    const res = await logout(cookie);
+    assert.deepEqual([res.status, res.headers.getSetCookie()], [204, CLEARED]);
+  }
+});
+
+test('갱신 API: 리프레시 토큰만으로 두 쿠키를 새로 주고 본문은 비어 있다', async () => {
+  const old = tokensOf(await cookieOf('dealer2', 'dealer2234'));
+  const res = await refresh(`settlement_refresh=${old.refresh}`);
+  assert.deepEqual([res.status, await res.text(), res.headers.get('cache-control')], [204, '', 'no-store']);
+  const shape = res.headers.getSetCookie().map((c) => c.replace(/=[^;]+/, '='));
+  assert.deepEqual(shape, ['settlement_access=; Path=/; HttpOnly; SameSite=Lax; Max-Age=86400', 'settlement_refresh=; Path=/; HttpOnly; SameSite=Lax; Max-Age=604800']);
+  assert.notEqual(tokensOf(cookiesIn(res)).refresh, old.refresh);
+  const mine = await settlement({ cookie: cookiesIn(res) });
+  assert.deepEqual([mine.status, mine.headers.get('x-viewer')], [200, 'dealer/d-02']);
+});
+
+test('갱신 API: 액세스 토큰, 꾸민 토큰, DB 에 없는 로그인은 401 이고 남은 쿠키를 지운다', async (t) => {
+  quiet(t);
+  const { access } = tokensOf(await cookieOf('owner', 'owner1234'));
+  for (const cookie of ['', 'settlement_refresh=x', `settlement_access=${access}`, `settlement_refresh=${access}`, await strangerOf('owner', 'refresh')]) {
+    const res = await refresh(cookie);
+    assert.deepEqual([res.status, (await res.json()).error.code, res.headers.getSetCookie()], [401, 'login_required', CLEARED]);
+  }
+});
+
+test('DB 가 안 되면: 로그인이 살아 있다고 보지 않고 503 이다. 쿠키는 남겨 두어 돌아오면 이어 쓴다', async (t) => {
+  quiet(t);
+  const cookie = await cookieOf('owner', 'owner1234');
+  const down = dbDown(t);
+  assert.deepEqual(await statuses(cookie), [503, 503, 503, 503]);
+  for (const res of [await refresh(cookie), await login({ id: 'owner', password: 'owner1234' })])
+    assert.deepEqual([res.status, (await res.json()).error.code, res.headers.getSetCookie()], [503, 'data_unavailable', []]);
+  // 로그아웃만은 이 브라우저의 쿠키를 지운다
+  const out = await logout(cookie);
+  assert.deepEqual([out.status, out.headers.getSetCookie()], [503, CLEARED]);
+  down.mock.restore();
+  assert.deepEqual(await statuses(cookie), OPEN);
+  assert.equal((await refresh(cookie)).status, 204);
+});
+
+test('토큰의 원문은 응답 본문, 로그, DB 어디에도 없다', async (t) => {
+  const log = quiet(t);
+  const seen: string[] = [];
+  const read = async (...all: Response[]) => {
+    for (const res of all) seen.push(await res.text());
+  };
+  const first = await login({ id: 'owner', password: 'owner1234' });
+  const second = await refresh(cookiesIn(first));
+  const [old, now] = [cookiesIn(first), cookiesIn(second)];
+  const { rows } = await appPool().query("SELECT (SELECT string_agg(l::text, ' ') FROM logins l) || (SELECT string_agg(r::text || encode(hash, 'escape'), ' ') FROM refresh_tokens r) AS text");
+  await read(first, second, await settlement({ cookie: now }), await settlement({ cookie: now }, '?format=csv'));
+  // 훔친 토큰이 드러난 때, 그 뒤의 거절, DB 오류까지 로그를 남기게 한다
+  await appPool().query("UPDATE refresh_tokens SET used_at = used_at - interval '2 minutes' WHERE used_at IS NOT NULL");
+  await read(await refresh(old), await refresh(now), await settlement({ cookie: now }));
+  dbDown(t);
+  await read(await settlement({ cookie: now }), await refresh(now), await logout(now));
+  const lines = log.mock.calls.flatMap((c) => c.arguments.map(String));
+  assert.ok(lines.some((line) => line.includes('refresh token reused, login ended: owner')), lines.join());
+  assert.ok(lines.some((line) => line.includes('data_unavailable')), lines.join());
+  const text = [...seen, ...lines, rows[0].text].join();
+  assert.ok(text.includes('owner'));
+  for (const token of [old, now].flatMap((c) => Object.values(tokensOf(c)))) for (const part of token.split('.').slice(1)) assert.ok(!text.includes(part));
 });
 
 test('화면 권한: 자기 역할과 자기 딜러 ID 의 화면만 연다', () => {
-  const of = (id: string) => ACCOUNTS.find((a) => a.id === id)!;
-  assert.ok(canOpen(of('owner'), { role: 'owner', dealerId: 'd-02', month: '2026-11' }));
-  assert.ok(canOpen(of('dealer2'), { role: 'dealer', dealerId: 'd-02', month: '2026-11' }));
-  assert.ok(!canOpen(of('dealer2'), { role: 'dealer', dealerId: 'd-01', month: '2026-11' }));
-  assert.ok(!canOpen(of('dealer2'), { role: 'owner', dealerId: 'd-02', month: '2026-11' }));
-  assert.ok(!canOpen(of('viewer'), { role: 'owner', dealerId: '', month: '2026-11' }));
+  assert.ok(canOpen(accountOf('owner'), { role: 'owner', dealerId: 'd-02', month: '2026-11' }));
+  assert.ok(canOpen(accountOf('dealer2'), { role: 'dealer', dealerId: 'd-02', month: '2026-11' }));
+  assert.ok(!canOpen(accountOf('dealer2'), { role: 'dealer', dealerId: 'd-01', month: '2026-11' }));
+  assert.ok(!canOpen(accountOf('dealer2'), { role: 'owner', dealerId: 'd-02', month: '2026-11' }));
+  assert.ok(!canOpen(accountOf('viewer'), { role: 'owner', dealerId: '', month: '2026-11' }));
 });

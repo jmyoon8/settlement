@@ -1,4 +1,4 @@
-import { api, messageOf, viewerOf } from './api.ts';
+import { getAsUser, messageOf, viewerOf } from './api.ts';
 import type { Role, View } from './routes.ts';
 
 export type Cell = { key: string; label: string };
@@ -44,7 +44,7 @@ export const downloadSettlement = (view: Query, signal?: AbortSignal) => request
 
 /** 누가 보는지는 보내지 않는다. 서버가 로그인 쿠키로 정한다. 실패하면 API 가 준 문장을, 문장이 없으면 빈 글자를 담아 던진다 */
 async function request<T>(url: string, { role, dealerId }: View, responseType: 'json' | 'blob', signal?: AbortSignal): Promise<T> {
-  const res = await api.get<unknown>(url, { responseType, ...(signal && { signal }) }).catch(() => null);
+  const res = await getAsUser<unknown>(url, { responseType, ...(signal && { signal }) }).catch(() => null);
   const me = viewerOf({ role, dealerId });
   const viewer = res?.headers['x-viewer'];
   const ok = res?.status === 200;

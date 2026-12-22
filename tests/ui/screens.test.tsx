@@ -44,6 +44,9 @@ const roles = Object.keys(views) as Role[];
 let role: Role = 'owner';
 let asked: string[] = [];
 let broken = false;
+/** 액세스 토큰이 끝난 때. 갱신이 되면(204) 다시 열린다 */
+let expired = false;
+let renewal = 204;
 
 async function answer(url: URL) {
   const headers = as(role, role === 'dealer' ? 'd-x1' : undefined);
@@ -55,6 +58,9 @@ async function answer(url: URL) {
 beforeEach(() => {
   asked = [];
   broken = false;
+  expired = false;
+  renewal = 204;
+  window.sessionStorage.clear();
   window.history.replaceState(null, '', `/owner/${MONTH}`);
   for (const how of ['pushState', 'replaceState'] as const) {
     const real = History.prototype[how];
@@ -68,6 +74,11 @@ beforeEach(() => {
     asked.push(url.pathname + url.search);
     if (broken) throw new AxiosError('끊김');
     if (url.pathname === '/api/session') return { config, status: 401, statusText: '', headers: {}, data: { error: { message: '아이디나 비밀번호가 맞지 않습니다.' } } };
+    if (url.pathname === '/api/session/refresh') {
+      if (renewal === 204) expired = false;
+      return { config, status: renewal, statusText: '', headers: {}, data: '' };
+    }
+    if (expired) return { config, status: 401, statusText: '', headers: {}, data: { error: { message: '로그인이 필요합니다.' } } };
     const { status, headers, body } = await answer(url);
     return { config, status, statusText: '', headers: { ...headers, 'x-viewer': role === 'dealer' ? 'dealer/d-x1' : role }, data: config.responseType === 'blob' ? new Blob([body]) : JSON.parse(body) };
   };
@@ -171,6 +182,38 @@ test('끊기면 오류와 「다시 시도」가 보이고, 누르면 돌아온�
   broken = false;
   await userEvent.setup().click(retry);
   await waitFor(() => expect(text()).toContain('90,000'));
+});
+
+const refreshes = () => asked.filter((a) => a === '/api/session/refresh').length;
+const search = async (user: ReturnType<typeof userEvent.setup>) => {
+  await user.type(screen.getByRole('combobox'), '홍길동');
+  await user.keyboard('{Enter}');
+};
+
+test('쓰는 중에 액세스 토큰이 끝나도 한 번 갱신하고 이어서 보인다', async () => {
+  const user = await open('owner');
+  expired = true;
+  await search(user);
+  await waitFor(() => expect(refreshes()).toBe(1));
+  await waitFor(() => expect(within(screen.getByRole('table')).queryByText('임꺽정')).toBeNull());
+  expect(text()).toContain('90,000');
+  expect(refreshes()).toBe(1);
+  expect(window.sessionStorage.getItem('settlement-left')).toBeNull();
+});
+
+test.each([[401, '1'], [503, null]])('갱신이 %i 로 안 되면 남은 금액을 비우고 끝없이 묻지 않는다', async (status, left) => {
+  // jsdom 은 다른 화면으로 가지 못하고 console.error 만 부른다
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+  const user = await open('owner');
+  expect(text()).toContain('90,000');
+  expired = true;
+  renewal = status;
+  await search(user);
+  await screen.findByRole('button', { name: '다시 시도' });
+  for (const amount of ['90,000', '46,681', '270,000']) expect(text()).not.toContain(amount);
+  expect(refreshes()).toBe(1);
+  // 로그인이 끝난 때만 로그인 화면으로 보낸다. 서버가 잠깐 안 되는 것이면 그 자리에서 다시 시도한다
+  expect(window.sessionStorage.getItem('settlement-left')).toBe(left);
 });
 
 test('엑셀을 잇달아 눌러도 한 번만 받는다', async () => {

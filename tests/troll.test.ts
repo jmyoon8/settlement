@@ -4,16 +4,15 @@ import { POST } from '../src/app/api/session/route.ts';
 import { GET } from '../src/app/api/settlements/[month]/route.ts';
 import { ACCOUNTS } from '../src/lib/accounts.ts';
 import { hrefOf, parsePath } from '../src/lib/routes.ts';
-import { issueToken } from '../src/server/session.ts';
 import { toCsv } from '../src/views/csv.ts';
-import { seededApp } from './db.ts';
+import { loginCookie, seededApp } from './db.ts';
 import { as, call, oneDealer, smallData } from './fixtures.ts';
 
 seededApp();
 
 // 일부러 이상하게 쓰는 사람을 흉내 낸다. 어떤 입력이든 정해진 문장으로 거절하고, 값이 새거나 서버가 멈추면 안 된다
-const ask = (month: string, query: string, id: string) =>
-  GET(new Request(`http://localhost/api/settlements/x${query}`, { headers: { cookie: `settlement_session=${issueToken(id)}` } }), { params: Promise.resolve({ month }) });
+const ask = async (month: string, query: string, id: string) =>
+  GET(new Request(`http://localhost/api/settlements/x${query}`, { headers: { cookie: await loginCookie(id) } }), { params: Promise.resolve({ month }) });
 const quiet = (t: { mock: typeof test.mock }) => t.mock.method(console, 'error', () => {});
 const WEIRD = ['', ' ', '2026-1', '2026-00', '2026-13', '2026-11 ', ' 2026-11', '2026-11\n', '2026-11-01', '２０２６-１１', '-2026-11', '__proto__', 'constructor', 'toString', '../data/seed', "2026-11' OR 1=1--", '<script>alert(1)</script>', '\u0000', '💊', '9'.repeat(100_000)];
 
@@ -63,15 +62,16 @@ test('트롤: 이상한 로그인 본문은 모두 401 이고 쿠키가 없다',
 
 test('트롤: 쿠키를 여러 개 보내거나 꾸며도 계정이 바뀌지 않는다', async (t) => {
   quiet(t);
-  const good = issueToken('dealer2');
-  const [, until, signature] = good.split('.');
+  const good = (await loginCookie('dealer2')).split('; ')[0]!.slice('settlement_access='.length);
+  const [head, body, signature] = good.split('.') as [string, string, string];
+  const claim = (change: object) => Buffer.from(JSON.stringify({ ...JSON.parse(Buffer.from(body, 'base64url').toString()), ...change })).toString('base64url');
   const status = async (cookie: string) => {
     const res = await GET(new Request('http://localhost/x', { headers: { cookie } }), { params: Promise.resolve({ month: '2026-11' }) });
     return [res.status, res.headers.get('x-viewer')];
   };
-  for (const bad of [`owner.${until}.${signature}`, `dealer1.${until}.${signature}`, `dealer2.Infinity.${signature}`, `dealer2..${signature}`, `${good}.${good}`, encodeURIComponent(`${good} `), 'x'.repeat(50_000)])
-    assert.deepEqual(await status(`settlement_session=${bad}`), [401, null], bad.slice(0, 40));
-  assert.deepEqual(await status(`a=1; xsettlement_session=owner; settlement_session=${good}; settlement_session=owner`), [200, 'dealer/d-02']);
+  for (const bad of ['owner', `${head}.${claim({ sub: 'owner' })}.${signature}`, `${head}.${claim({ sub: 'dealer1' })}.${signature}`, `${head}.${claim({ exp: 9_999_999_999 })}.${signature}`, `${head}..${signature}`, `${good}.${good}`, encodeURIComponent(`${good} `), 'x'.repeat(50_000)])
+    assert.deepEqual(await status(`settlement_access=${bad}`), [401, null], bad.slice(0, 40));
+  assert.deepEqual(await status(`a=1; xsettlement_access=owner; settlement_access=${good}; settlement_access=owner`), [200, 'dealer/d-02']);
 });
 
 test('트롤: 이름에 태그나 수식을 넣어도 CSV 는 글자로만 나간다', async () => {
