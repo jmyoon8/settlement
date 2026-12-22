@@ -1,0 +1,38 @@
+# docker compose up --build 로 데이터베이스, 표와 예시 자료, 앱을 차례로 띄운다.
+# 비밀번호는 이 컴퓨터에서 시험해 보는 용도다. 데이터베이스는 밖으로 포트를 열지 않는다
+x-app: &app
+  build: .
+  image: settlement
+  environment:
+    DATABASE_URL: postgresql://settlement:local-only@db:5432/settlement
+    JWT_SECRET: ${JWT_SECRET:-}
+
+services:
+  db:
+    image: postgres:18
+    environment:
+      POSTGRES_USER: settlement
+      POSTGRES_PASSWORD: local-only
+      POSTGRES_DB: settlement
+    volumes:
+      - db:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "settlement"]
+      interval: 2s
+      retries: 30
+
+  setup:
+    <<: *app
+    command: npm run db:setup
+    depends_on:
+      db: { condition: service_healthy }
+
+  app:
+    <<: *app
+    ports:
+      - "127.0.0.1:3000:3000"
+    depends_on:
+      setup: { condition: service_completed_successfully }
+
+volumes:
+  db:

@@ -1,0 +1,58 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: settlement
+          POSTGRES_PASSWORD: ci-only
+          POSTGRES_DB: settlement
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U settlement" --health-interval 2s --health-retries 30
+    env:
+      DATABASE_URL: postgresql://settlement:ci-only@127.0.0.1:5432/settlement
+      TEST_DATABASE_URL: postgresql://settlement:ci-only@127.0.0.1:5432/settlement_test
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: 시험용 데이터베이스 만들기
+        run: psql "$DATABASE_URL" -c 'CREATE DATABASE settlement_test'
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm test
+      - run: npm run db:setup
+      - run: npx playwright install --with-deps chromium
+      - name: 빌드하고 실제 브라우저로 시험
+        run: npm run test:e2e
+
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker compose up --build --detach
+      - name: 로그인해서 정산이 나오는지 보기
+        run: |
+          curl --retry 30 --retry-delay 2 --retry-all-errors -fsS -o /dev/null http://localhost:3000/login
+          curl -fsS -c cookie.txt -H 'content-type: application/json' -d '{"id":"owner","password":"owner1234"}' http://localhost:3000/api/session
+          # 쿠키가 https 전용이어도 확인할 수 있게 직접 싣는다
+          access=$(awk '$6 == "settlement_access" { print $7 }' cookie.txt)
+          curl -fsS -H "cookie: settlement_access=$access" http://localhost:3000/api/settlements/2026-11 | grep -q '"rows"'
+      - if: failure()
+        run: docker compose logs
