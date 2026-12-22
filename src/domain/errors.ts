@@ -2,6 +2,7 @@
 // 누구에게나 가므로, 금액·수수료율·다른 딜러 이름이 섞이면 그대로 샌다.
 
 // 500 은 자료 오류다. 응답은 모두 data_invalid 하나로 나가고(errorBody), 자세한 코드와 문장은 서버 로그와 확정 CLI 에만 보인다.
+// 503 은 자료를 읽지 못한 것이다. 자료가 틀린 것과 달리 기다리면 풀릴 수 있어 따로 답한다.
 
 export const ERRORS = {
   login_required: { status: 401, message: '로그인이 필요합니다.' },
@@ -18,6 +19,7 @@ export const ERRORS = {
   rate_inverted: { status: 500, message: '딜러 수수료율이 제약사 수수료율보다 높은 계약이 있어 정산을 생성하지 못했습니다. 정산 담당자에게 문의해 주십시오.' },
   amount_out_of_range: { status: 500, message: '처리 가능한 범위를 벗어난 금액이 있어 정산을 생성하지 못했습니다. 정산 담당자에게 문의해 주십시오.' },
   data_invalid: { status: 500, message: '정산 자료에 오류가 있어 정산을 생성하지 못했습니다. 정산 담당자에게 문의해 주십시오.' },
+  data_unavailable: { status: 503, message: '정산 자료를 불러오지 못했습니다. 잠시 후 다시 시도해 주십시오.' },
 } as const;
 
 export type ErrorCode = keyof typeof ERRORS;

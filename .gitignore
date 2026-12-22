@@ -11,6 +11,7 @@ next-env.d.ts
 
 # env · vercel
 .env*
+!.env.example
 .vercel
 
 # Claude Code 개인 설정

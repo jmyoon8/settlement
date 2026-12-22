@@ -1,4 +1,4 @@
-import axios from 'axios';
+import { getAsUser, messageOf, viewerOf } from './api.ts';
 import type { Role, View } from './routes.ts';
 
 export type Cell = { key: string; label: string };
@@ -28,9 +28,6 @@ export type Settlement = Head & {
   notification: string;
 };
 
-/** 화면의 모든 요청이 쓰는 axios. 실패한 답에도 정해진 문장이 있어서 상태 코드로 던지지 않고 우리가 읽는다 */
-export const api = axios.create({ timeout: 15_000, validateStatus: () => true });
-
 /** 정산 내역의 조건. filter 는 filterQuery 로 만든다 */
 export type Query = View & { filter?: string };
 
@@ -47,8 +44,8 @@ export const downloadSettlement = (view: Query, signal?: AbortSignal) => request
 
 /** 누가 보는지는 보내지 않는다. 서버가 로그인 쿠키로 정한다. 실패하면 API 가 준 문장을, 문장이 없으면 빈 글자를 담아 던진다 */
 async function request<T>(url: string, { role, dealerId }: View, responseType: 'json' | 'blob', signal?: AbortSignal): Promise<T> {
-  const res = await api.get<unknown>(url, { responseType, ...(signal && { signal }) }).catch(() => null);
-  const me = role === 'dealer' ? `dealer/${dealerId}` : role;
+  const res = await getAsUser<unknown>(url, { responseType, ...(signal && { signal }) }).catch(() => null);
+  const me = viewerOf({ role, dealerId });
   const viewer = res?.headers['x-viewer'];
   const ok = res?.status === 200;
   // 깨진 JSON 은 axios 가 글자 그대로 준다
@@ -58,12 +55,6 @@ async function request<T>(url: string, { role, dealerId }: View, responseType: '
   }
   if (res?.status === 401 || (ok && viewer && viewer !== me)) leave();
   throw new Error(ok ? '' : await messageOf(res?.data));
-}
-
-async function messageOf(data: unknown): Promise<string> {
-  const body = data instanceof Blob ? await data.text().then(JSON.parse).catch(() => null) : data;
-  const message = (body as { error?: { message?: unknown } } | null | undefined)?.error?.message;
-  return typeof message === 'string' ? message : '';
 }
 
 const LEFT = 'settlement-left';

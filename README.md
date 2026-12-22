@@ -2,7 +2,7 @@
 
 제약사별 수수료와 딜러 지급액을 계산하고, 로그인한 사람의 역할에 따라 대시보드와 정산 내역을 다르게 보여 주는 Next.js 프로젝트입니다.
 
-Next.js 16 · React 19 · TypeScript · Tailwind CSS 4 · Playwright
+Next.js 16 · React 19 · TypeScript · Tailwind CSS 4 · PostgreSQL · Playwright
 
 **[로컬에서 실행하기](#로컬에서-실행하기) · [공개 정책](src/domain/policy.ts) · [검증 기록](문서/ERROR_PREVENTION.md) · [AI 협업 과정](문서/AI_WORKFLOW.md)**
 
@@ -39,8 +39,8 @@ Next.js 16 · React 19 · TypeScript · Tailwind CSS 4 · Playwright
 ## 프론트엔드 설계
 
 - **조회 조건을 공유할 수 있는 주소** — [검색어·필터·다중 정렬](src/lib/list-query.ts)을 URL에 담습니다. 새로고침과 뒤로 가기에서 조건을 복원하고, 접근 권한은 로그인 계정으로 판단합니다.
-- **금액을 읽을 수 있는 표** — [정산 표](src/components/settlement-table.tsx)에서 긴 이름은 말줄임과 툴팁으로 처리하고 금액은 끝자리까지 표시합니다. 모바일에서는 필터 창에서 정렬 순서를 선택할 수 있습니다.
-- **빠르게 조건을 바꿀 때의 응답 처리** — [공통 조회 훅](src/components/use-settlement.tsx)이 이전 요청을 취소하고, 취소된 응답이 새 화면의 상태를 덮어쓰지 않도록 검사합니다.
+- **금액을 읽을 수 있는 표** — [정산 표](src/components/settlement/settlement-table.tsx)에서 긴 이름은 말줄임과 툴팁으로 처리하고 금액은 끝자리까지 표시합니다. 모바일에서는 필터 창에서 정렬 순서를 선택할 수 있습니다.
+- **빠르게 조건을 바꿀 때의 응답 처리** — [공통 조회 훅](src/components/common/use-settlement.ts)이 이전 요청을 취소하고, 취소된 응답이 새 화면의 상태를 덮어쓰지 않도록 검사합니다.
 
 ### 데이터 흐름
 
@@ -73,10 +73,17 @@ Claude Code에서 구현과 감사를 서로 다른 에이전트에 맡겼습니
 
 ## 로컬에서 실행하기
 
-Node.js 24 이상이 필요합니다. 예시 데이터와 체험 계정이 포함되어 있어 별도 데이터베이스나 환경 변수 없이 실행할 수 있습니다.
+예시 데이터와 체험 계정이 포함되어 있습니다. Docker가 있으면 데이터베이스까지 한 번에 띄웁니다.
+
+```bash
+docker compose up --build
+```
+
+직접 띄우려면 Node.js 24 이상과 PostgreSQL이 필요합니다. [데이터베이스와 환경 변수](문서/README.md#실행)를 준비한 뒤 실행합니다.
 
 ```bash
 npm ci
+npm run db:setup   # 테이블을 만들고 예시 데이터를 넣습니다
 npm run dev
 ```
 
@@ -95,6 +102,6 @@ npm run build             # 프로덕션 빌드
 
 ## 구현 범위와 한계
 
-정산 확정은 CLI에서 실행합니다. 파일에 사본을 저장하므로 동시에 같은 달을 확정하면 마지막 쓰기가 남습니다. 여러 담당자가 운영하는 환경에서는 월별 고유 제약과 트랜잭션이 필요합니다. 브라우저 자동화 검증 범위는 Chromium이며 실제 휴대폰과 Safari·Firefox는 별도 검증이 필요합니다.
+정산 확정은 CLI에서 실행합니다. 확정 사본은 트랜잭션 안에서 저장하고, 확정한 달의 변경은 데이터베이스 트리거도 거절합니다. 브라우저 자동화 검증 범위는 Chromium이며 실제 휴대폰과 Safari·Firefox는 별도 검증이 필요합니다.
 
 [실행 안내와 정책 상세](문서/README.md) · [요구사항과 설계 결정](문서/요구사항_및_실행계획.md) · [화면 설계 기준](docs/design-system.md) · [개발 작업 기록](docs/work-log.md)

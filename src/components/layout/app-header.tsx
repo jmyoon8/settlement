@@ -4,32 +4,20 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { LogOutIcon } from 'lucide-react';
-import { LOGIN, PAGE, TEXT_SIZE } from '@/components/copy';
-import { LinkPending } from '@/components/link-pending';
-import { NoticeBox } from '@/components/notice-box';
+import { Brand } from '@/components/common/brand';
+import { LinkPending } from '@/components/common/link-pending';
+import { LOGIN, PAGE, roleLabel, TEXT_SIZE } from '@/components/copy';
+import { NoticeBox } from '@/components/layout/notice-box';
+import { headerButton } from '@/components/styles';
+import { viewerOf } from '@/lib/api';
 import { logout as requestLogout, myName } from '@/lib/session-api';
-import { dealerLabel, hrefOf, parsePath, ROLES } from '@/lib/routes';
+import { dealerLabel, hrefOf, parsePath } from '@/lib/routes';
 import { toggleTextSize } from '@/lib/text-size';
 import { cn } from '@/lib/utils';
 
-/** 머리줄 오른쪽의 도구. 휴대폰에서는 그림만, 넓은 화면에서는 글자도 보인다 */
-const tool = 'flex h-11 w-9 items-center justify-center gap-1 rounded-lg text-body-sm whitespace-nowrap text-header-muted transition-colors duration-150 hover:text-header-foreground lg:w-auto lg:px-3';
-const icon = 'size-4.5 shrink-0';
-
-/** 휴대폰에서는 이름과 도구 세 개가 크게 들어가도록 그림만 보인다 */
-export const Brand = ({ compact = false }) => (
-  <span className="flex items-center gap-2 text-body-md font-bold whitespace-nowrap">
-    {/* 파비콘(src/app/icon.svg)과 같은 그림 */}
-    <svg aria-hidden="true" viewBox="0 0 32 32" className="size-6">
-      <rect width="32" height="32" rx="7" className="fill-primary" />
-      <g fill="none" strokeWidth="4" strokeLinecap="round" className="stroke-primary-foreground">
-        <circle cx="15.5" cy="15.5" r="7.5" />
-        <path d="M18.5 18.5 25 25" />
-      </g>
-    </svg>
-    <span className={cn(compact && 'sr-only sm:not-sr-only')}>역할별 정산</span>
-  </span>
-);
+/** 휴대폰에서는 그림만, 넓은 화면에서는 글자도 보인다 */
+const tool = cn(headerButton, 'gap-2 text-body-sm whitespace-nowrap lg:w-auto lg:px-3');
+const icon = 'size-5 shrink-0';
 
 async function logout() {
   await requestLogout();
@@ -43,7 +31,7 @@ function DealerName({ dealerId }: { dealerId: string }) {
   const [name, setName] = useState('');
   useEffect(() => {
     const ctrl = new AbortController();
-    myName(`dealer/${dealerId}`, ctrl.signal).then((found) => {
+    myName(viewerOf({ role: 'dealer', dealerId }), ctrl.signal).then((found) => {
       if (!ctrl.signal.aborted) setName(found ? `${found} 님` : dealerLabel(dealerId));
     });
     return () => ctrl.abort();
@@ -54,8 +42,8 @@ function DealerName({ dealerId }: { dealerId: string }) {
 /** 글자와 버튼을 함께 키운다. 켜졌는지는 html 의 표시로 알아서, 처음 그릴 때부터 그림과 이름이 맞다 */
 const TextSizeButton = () => (
   <button type="button" onClick={toggleTextSize} className={tool}>
-    {/* 다른 아이콘(lucide)과 같은 24칸·같은 굵기로 그린 「가+」「가−」 */}
-    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={icon}>
+    {/* 다른 아이콘(lucide)과 같은 24칸으로 그린(굵기는 globals.css) 「가+」「가−」 */}
+    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" className={icon}>
       <path d="M2 6h7.5c0 5-2 9-6.5 12M14 4v16M14 12h4M18.5 5H23" />
       <path d="M20.75 2.75v4.5" className="in-data-[text=large]:hidden" />
     </svg>
@@ -97,7 +85,7 @@ export function AppHeader() {
                   aria-current={active ? 'page' : undefined}
                   className={cn(
                     'flex h-full flex-1 items-center justify-center border-b-3 px-3 pt-0.5 text-body-sm whitespace-nowrap transition-colors duration-150 sm:flex-none',
-                    active ? 'border-header-foreground font-semibold' : 'border-transparent text-header-muted hover:text-header-foreground',
+                    active ? 'border-header-foreground font-bold' : 'border-transparent text-header-muted hover:text-header-foreground',
                   )}
                 >
                   {PAGE[tab].title}
@@ -107,7 +95,7 @@ export function AppHeader() {
             })}
           </nav>
           <div className="-mr-2 ml-auto flex items-center">
-            <p className="mr-1 text-body-sm font-semibold whitespace-nowrap sm:mr-2">{self ? <DealerName key={self} dealerId={self} /> : ROLES.find((r) => r.value === view.role)?.label}</p>
+            <p className="mr-1 text-body-sm font-bold whitespace-nowrap sm:mr-2">{self ? <DealerName key={self} dealerId={self} /> : roleLabel(view.role)}</p>
             <TextSizeButton />
             <NoticeBox key={`${view.role}${self}`} role={view.role} dealerId={self} />
             <button

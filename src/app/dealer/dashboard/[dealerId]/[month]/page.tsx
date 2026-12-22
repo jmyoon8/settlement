@@ -1,4 +1,4 @@
-import { DashboardScreen } from '@/components/dashboard-screen';
+import { DashboardScreen } from '@/components/dashboard/dashboard-screen';
 import { DEALERS, MONTHS } from '@/lib/routes';
 import { openView, titleAt } from '@/app/view';
 

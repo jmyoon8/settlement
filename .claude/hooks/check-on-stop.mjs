@@ -17,7 +17,7 @@ const walk = (path) => {
   return readdirSync(path).flatMap((name) => walk(join(path, name)));
 };
 const hash = createHash('sha256');
-for (const file of ['src', 'tests', 'data', 'package.json', 'tsconfig.json', 'next.config.ts', 'eslint.config.mjs', 'vitest.config.ts'].flatMap(walk).sort())
+for (const file of ['src', 'tests', 'data', 'db', 'package.json', 'tsconfig.json', 'next.config.ts', 'eslint.config.mjs', 'vitest.config.ts'].flatMap(walk).sort())
   hash.update(file).update(readFileSync(file));
 const now = hash.digest('hex');
 const stampPath = 'node_modules/.cache/claude-check';
@@ -27,7 +27,7 @@ const steps = [
   ['타입 준비', ['node_modules/next/dist/bin/next', 'typegen']],
   ['타입 검사', ['node_modules/typescript/bin/tsc', '--noEmit', '--pretty', 'false']],
   ['린트', ['node_modules/eslint/bin/eslint.js']],
-  ['테스트', ['--test', 'tests/**/*.test.ts']],
+  ['테스트', ['--env-file-if-exists=.env.local', '--import', './tests/test-env.ts', '--test', 'tests/**/*.test.ts']],
   ['화면 테스트', ['tests/ui/run.mjs']],
 ];
 for (const [name, args] of steps) {

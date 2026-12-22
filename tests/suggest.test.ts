@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { suggest } from '../src/lib/suggest.ts';
 import { getSettlement } from '../src/server/api.ts';
-import { loadDataset } from '../src/server/store.ts';
+import { readSeed } from '../src/server/setup.ts';
 import { as } from './fixtures.ts';
 
 const names = ['김민수', '이영희', '한빛제약', '누리바이오', '해솔바이오', '서울연세내과'].map((label) => ({ label, kind: '이름' }));
@@ -29,14 +29,14 @@ test('자동완성: 빈 글자와 없는 이름에는 나오지 않고, 다 친 
   assert.equal(suggest('가', Array.from({ length: 50 }, (_, i) => ({ label: `가${i}`, kind: '' }))).length, 6);
 });
 
-test('자동완성 후보: 그 역할이 볼 수 있는 이름만 준다', () => {
-  const data = loadDataset();
-  const options = (headers: ReturnType<typeof as>, q?: string) => JSON.parse(getSettlement({ month: '2026-11', headers, q }, () => data).body).options;
+test('자동완성 후보: 그 역할이 볼 수 있는 이름만 준다', async () => {
+  const data = readSeed();
+  const options = async (headers: ReturnType<typeof as>, q?: string) => JSON.parse((await getSettlement({ month: '2026-11', headers, q }, () => data)).body).options;
   const all = new Set(data.prescriptions.filter((p) => p.month === '2026-11' && p.verified).map((p) => p.hospital));
-  assert.deepEqual(new Set(options(as('owner')).hospitals), all);
-  assert.deepEqual(options(as('owner'), '한빛').hospitals, options(as('owner')).hospitals);
+  assert.deepEqual(new Set((await options(as('owner'))).hospitals), all);
+  assert.deepEqual((await options(as('owner'), '한빛')).hospitals, (await options(as('owner'))).hospitals);
   // 보기 전용은 거래처를 못 본다. 칸도 없다
-  assert.deepEqual(Object.keys(options(as('viewer'))), ['dealers', 'pharmas']);
+  assert.deepEqual(Object.keys(await options(as('viewer'))), ['dealers', 'pharmas']);
   const mine = new Set(data.prescriptions.filter((p) => p.month === '2026-11' && p.verified && p.dealerId === 'd-02').map((p) => p.hospital));
-  assert.deepEqual(new Set(options(as('dealer', 'd-02')).hospitals), mine);
+  assert.deepEqual(new Set((await options(as('dealer', 'd-02'))).hospitals), mine);
 });

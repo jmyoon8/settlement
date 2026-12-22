@@ -10,7 +10,8 @@ paths:
 - 색·글자 크기·간격·부품의 기준은 `docs/design-system.md` 다. 화면을 고치기 전에 읽고, 값의 원본은 `src/app/globals.css` 토큰 한 곳에 둔다. 새 값이 필요하면 토큰과 문서를 함께 고친다.
 - 직접 만들기 전에 `src/components/ui/` 를 보고, 없으면 `npx shadcn@latest add 이름` 으로 더한다.
 - 이 프로젝트의 shadcn 은 Radix 가 아니라 **Base UI** 다. `asChild` 가 아니라 `render` 를 쓴다.
-- `src/components/ui/` 는 되도록 고치지 않는다. 우리 쓰임은 `src/components/` 에서 감싼다. 더한 파일이 strict 타입에 걸리면 그 파일을 고치고, tsconfig 를 느슨하게 하지 않는다.
+- `src/components/ui/` 는 되도록 고치지 않는다. 우리 쓰임은 `src/components/` 의 화면별 폴더에서 감싼다. 더한 파일이 strict 타입에 걸리면 그 파일을 고치고, tsconfig 를 느슨하게 하지 않는다.
+- 부품은 쓰는 화면의 폴더에 둔다: `layout`(머리줄), `login`, `dashboard`, `settlement`(정산 내역). 두 폴더 이상이 쓰게 되면 `common` 으로 옮긴다. 똑같은 클래스 묶음이 두 곳에 생기면 `src/components/styles.ts` 에, 순수 함수는 `src/lib` 에 모은다. 묶어서 다시 내보내는 `index.ts` 는 만들지 않는다.
 - 색은 `bg-primary`·`text-muted-foreground` 같은 토큰만 쓴다. `bg-blue-500` 과 `dark:` 색 덮어쓰기는 쓰지 않는다.
 - Tailwind v4 는 `tailwind.config` 가 없다. 토큰은 `src/app/globals.css` 의 `@theme` 에 더한다.
 - 조건부 클래스는 `cn()` 으로, 간격은 `space-y-*` 대신 `gap-*` 으로 준다.

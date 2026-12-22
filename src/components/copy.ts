@@ -1,4 +1,4 @@
-import type { Role } from '@/lib/routes';
+import { ROLES, type Role } from '@/lib/routes';
 import { dayText } from '@/views/format';
 
 // 화면 문구는 이 파일에 모은다. 구조와 쓰는 법은 docs/design-system.md 「UX 라이팅」에 있다.
@@ -28,12 +28,14 @@ export const PAGE: Record<'dashboard' | 'list', { title: string; desc: Record<Ro
   },
 };
 
+export const roleLabel = (role: Role) => ROLES.find((r) => r.value === role)?.label;
+
 /** 배지는 상태, 설명은 그 상태에서 금액이 어떻게 되는지 */
 export const STATUS = {
-  draft: { badge: '정산 확정 전', desc: () => '확정되지 않은 달입니다. 금액이 변경될 수 있습니다' },
+  draft: { badge: '정산 확정 전', desc: () => '확정되지 않은 달입니다. 금액이 변경될 수 있습니다.' },
   confirmed: {
     badge: '정산 확정',
-    desc: (at?: string) => `${at ? `${dayText(at)}에 ` : ''}확정된 달입니다. 금액이 변경되지 않습니다`,
+    desc: (at?: string) => `${at ? `${dayText(at)}에 ` : ''}확정된 달입니다. 금액이 변경되지 않습니다.`,
   },
 };
 

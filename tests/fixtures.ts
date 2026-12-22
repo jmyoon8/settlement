@@ -1,5 +1,7 @@
-import type { ApiResponse } from '../src/server/api.ts';
+import type { ApiResponse } from '../src/server/answer.ts';
+import { ACCOUNTS, type Account } from '../src/lib/accounts.ts';
 import { getSettlement } from '../src/server/api.ts';
+import { issue } from '../src/server/session.ts';
 import type { Dataset, Prescription } from '../src/domain/types.ts';
 
 export const MONTH = '2026-11';
@@ -51,5 +53,10 @@ export const oneDealer = (...amounts: number[]): Dataset => ({
 
 export const as = (role: string, dealerId?: string) => ({ 'x-role': role, 'x-dealer-id': dealerId });
 
-export const call = (data: Dataset, headers: Record<string, string | undefined>, format?: string, month = MONTH, log: (line: string) => void = () => {}): ApiResponse =>
+export const call = (data: Dataset, headers: Record<string, string | undefined>, format?: string, month = MONTH, log: (line: string) => void = () => {}): Promise<ApiResponse> =>
   getSettlement({ month, format: format ?? null, headers }, () => data, log);
+
+export const accountOf = (id: string): Account => ACCOUNTS.find((a) => a.id === id)!;
+
+/** 토큰만 맞고 DB 에는 없는 로그인의 쿠키. proxy 처럼 DB 를 안 보는 것의 시험에 쓴다. API 는 받지 않는다 */
+export const cookieOf = async (id: string, use: 'access' | 'refresh' = 'access', at = new Date()) => `settlement_${use}=${await issue(use, { account: accountOf(id), login: '11111111-1111-4111-8111-111111111111' }, at)}`;

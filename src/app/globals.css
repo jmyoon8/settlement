@@ -36,6 +36,7 @@
   --color-popover-foreground: var(--foreground);
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
+  --color-bar: var(--bar);
   --color-secondary: var(--accent);
   --color-secondary-foreground: var(--primary);
   --color-muted: var(--muted);
@@ -95,6 +96,8 @@
   --primary: oklch(0.51 0.21 264);
   --primary-foreground: oklch(1 0 0);
   --primary-bright: oklch(0.7 0.16 250);
+  /* 가장 큰 것을 뺀 나머지 막대. 흰 바탕과 3.4:1 */
+  --bar: oklch(0.64 0.03 262);
   --accent: oklch(0.955 0.02 264);
   --muted: oklch(0.975 0.005 262);
   --muted-foreground: oklch(0.49 0.025 262);
@@ -135,12 +138,27 @@ html[data-text="large"] {
   font-size: 120%;
 }
 
+/* 장부에서 합계를 마감하는 두 줄 긋기. 합계 금액에만 쓴다. 글자 아래에 띄워 그려서 줄 높이와 금액의 자리는 그대로다 */
+@utility double-rule {
+  position: relative;
+  display: inline-block;
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 100% 0 auto;
+    border-bottom: 3px double currentcolor;
+  }
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;
   }
   body {
     @apply bg-background text-foreground;
+    /* 한글은 낱말 가운데서 줄을 바꾸지 않는다. 한 줄보다 긴 글자만 꺾는다 */
+    word-break: keep-all;
+    overflow-wrap: break-word;
   }
   html {
     @apply font-sans;
@@ -156,6 +174,14 @@ html[data-text="large"] {
 header :focus-visible {
   outline-color: var(--header-foreground) !important;
   outline-offset: -4px;
+}
+
+/* 선 아이콘은 글자 옆 16px 과 그림만 있는 단추 20px(size-5) 둘이고, 보이는 획은 둘 다 1.5px 이다. 값은 24칸 그림 안의 굵기다 */
+svg[stroke="currentColor"] {
+  stroke-width: 2.25;
+}
+svg[stroke="currentColor"].size-5 {
+  stroke-width: 1.8;
 }
 
 /* 스크롤바: 화살표와 바탕 없이 얇은 손잡이만. 창의 둥근 모서리에 닿지 않게 위아래를 조금 띄운다 */

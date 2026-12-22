@@ -4,7 +4,7 @@ import { ERRORS, type ErrorCode } from '../src/domain/errors.ts';
 import type { Dataset } from '../src/domain/types.ts';
 import { confirmMonth } from '../src/domain/settle.ts';
 import { getSettlement } from '../src/server/api.ts';
-import { loadDataset } from '../src/server/store.ts';
+import { readSeed } from '../src/server/setup.ts';
 import { project } from '../src/domain/policy.ts';
 import { toCsv } from '../src/views/csv.ts';
 import { as, call, MONTH, rx, smallData } from './fixtures.ts';
@@ -36,9 +36,9 @@ const CASES: [name: string, code: ErrorCode, status: number, run: (log?: (line: 
 ];
 
 for (const [name, code, status, run, cause = code] of CASES)
-  test(`오류: ${name} → ${code}, 정해진 문장만 나간다`, () => {
+  test(`오류: ${name} → ${code}, 정해진 문장만 나간다`, async () => {
     const logs: string[] = [];
-    const res = run((line) => logs.push(line));
+    const res = await run((line) => logs.push(line));
     assert.equal(res.status, status);
     assert.deepEqual(res.headers, JSON_HEADERS);
     assert.deepEqual(JSON.parse(res.body), { error: { code, message: ERRORS[code].message } });
@@ -46,9 +46,9 @@ for (const [name, code, status, run, cause = code] of CASES)
     assert.ok(logs[0]!.startsWith(`[settlement] ${cause}`), logs[0]);
   });
 
-test('오류: 자료 파일을 못 읽어도 정해진 문장만 나가고 경로는 로그에만 남는다', () => {
+test('오류: 자료 파일을 못 읽어도 정해진 문장만 나가고 경로는 로그에만 남는다', async () => {
   const logs: string[] = [];
-  const res = getSettlement({ month: MONTH, headers: as('owner') }, () => loadDataset('없는폴더/홍길동.json'), (line) => logs.push(line));
+  const res = await getSettlement({ month: MONTH, headers: as('owner') }, () => readSeed('없는폴더/홍길동.json'), (line) => logs.push(line));
   assert.equal(res.status, 500);
   assert.deepEqual(JSON.parse(res.body), { error: { code: 'data_invalid', message: ERRORS.data_invalid.message } });
   assert.match(logs.join(), /홍길동/);
@@ -58,27 +58,27 @@ test('오류: 자료 오류의 공통 문장은 원인을 말하지 않는다', 
   assert.equal(ERRORS.data_invalid.message, '정산 자료에 오류가 있어 정산을 생성하지 못했습니다. 정산 담당자에게 문의해 주십시오.');
 });
 
-test('명단에서 빠진 딜러: 확정된 달은 자기 줄만 보고, 확정되지 않은 달과 남의 ID 는 막힌다', () => {
+test('명단에서 빠진 딜러: 확정된 달은 자기 줄만 보고, 확정되지 않은 달과 남의 ID 는 막힌다', async () => {
   const data = confirmMonth(smallData(), MONTH, new Date('2026-12-01T00:00:00Z'));
   data.dealers = data.dealers.filter((d) => d.id !== 'd-x2');
-  const { status, body } = call(data, as('dealer', 'd-x2'));
+  const { status, body } = await call(data, as('dealer', 'd-x2'));
   assert.equal(status, 200);
   assert.deepEqual(JSON.parse(body).rows.map((r: { dealerId: string; payout: number }) => [r.dealerId, r.payout]), [['d-x2', 133_320]]);
   for (const secret of ['홍길동', 'd-x1', '하늘의원']) assert.ok(!body.includes(secret), secret);
 
-  const codeOf = (id: string, month: string) => JSON.parse(call(data, as('dealer', id), undefined, month).body).error?.code;
-  assert.equal(codeOf('d-x2', '2026-12'), 'dealer_unknown');
-  assert.equal(codeOf('d-x9', MONTH), 'dealer_unknown');
-  assert.equal(codeOf('d-x1', MONTH), undefined); // 명단에 있는 딜러는 그대로 본다
+  const codeOf = async (id: string, month: string) => JSON.parse((await call(data, as('dealer', id), undefined, month)).body).error?.code;
+  assert.equal(await codeOf('d-x2', '2026-12'), 'dealer_unknown');
+  assert.equal(await codeOf('d-x9', MONTH), 'dealer_unknown');
+  assert.equal(await codeOf('d-x1', MONTH), undefined); // 명단에 있는 딜러는 그대로 본다
 });
 
 for (const bad of [undefined, null, '133320', 1.5])
-  test(`확정 사본의 줄 돈이 ${JSON.stringify(bad)} 이면 합계를 줄이지 않고 멈춘다`, () => {
+  test(`확정 사본의 줄 돈이 ${JSON.stringify(bad)} 이면 합계를 줄이지 않고 멈춘다`, async () => {
     const data = confirmMonth(smallData(), MONTH, new Date('2026-12-01T00:00:00Z'));
     const old = structuredClone(data.confirmed);
     Object.assign(old[MONTH]!.rows[0]!, { payout: bad });
     for (const format of ['json', 'csv']) {
-      const res = call({ ...data, confirmed: old }, as('viewer'), format);
+      const res = await call({ ...data, confirmed: old }, as('viewer'), format);
       assert.deepEqual([res.status, JSON.parse(res.body).error.code], [500, 'data_invalid']);
     }
   });
@@ -91,12 +91,12 @@ test('모든 오류 문장에 금액·율·이름·ID 가 없다', () => {
   }
 });
 
-test('딜러가 아닌 역할은 딜러 ID 를 보내도 무시한다', () => {
-  assert.equal(call(smallData(), as('viewer', 'd-x1')).body, call(smallData(), as('viewer')).body);
+test('딜러가 아닌 역할은 딜러 ID 를 보내도 무시한다', async () => {
+  assert.equal((await call(smallData(), as('viewer', 'd-x1'))).body, (await call(smallData(), as('viewer'))).body);
 });
 
-test('처방이 없는 달은 빈 목록으로 답한다', () => {
-  const body = JSON.parse(call(smallData(), as('dealer', 'd-x1'), undefined, '2026-09').body);
+test('처방이 없는 달은 빈 목록으로 답한다', async () => {
+  const body = JSON.parse((await call(smallData(), as('dealer', 'd-x1'), undefined, '2026-09')).body);
   assert.deepEqual([body.rows, body.totals, body.notification], [
     [],
     { prescriptionAmount: 0, payout: 0 },

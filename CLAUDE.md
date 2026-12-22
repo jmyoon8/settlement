@@ -67,7 +67,7 @@ CSO(의약품 판매대행) 월 정산을 계산하고, 보는 사람의 역할�
 
 - 코드를 쓰는 일(정산·API·화면·버그)에는 `ponytail` 플러그인을 쓴다. 가장 작은 변경으로 끝낸다는 규칙이다. 테스트 양과 공개 범위 확인은 ponytail 보다 우리 룰이 먼저다. 글쓰기와 확인에는 「없음」이라고 적는다.
 - ponytail 은 개인 설정(`.claude/settings.local.json`)으로 켜서 저장소에는 들어가지 않는다. 없는 환경에서는 5절의 원칙만 따른다.
-- `chrome-devtools` MCP 는 쓰지 않는다. Vercel 과 Supabase 도 쓰지 않는다. 배포와 데이터베이스가 없다.
+- `chrome-devtools` MCP 는 쓰지 않는다. Vercel 과 Supabase 도 쓰지 않는다. 배포가 없고, 데이터베이스는 로컬 PostgreSQL 이다.
 
 ## 실수를 되풀이하지 않기 (반드시)
 
@@ -94,7 +94,7 @@ CSO(의약품 판매대행) 월 정산을 계산하고, 보는 사람의 역할�
 
 - 공개 범위와 금액의 정확성, 그 테스트가 화면 꾸미기보다 먼저다.
 - 늦어지면 화면 꾸미기부터 줄인다. 공개 범위 테스트는 줄이지 않는다.
-- 중심이 되는 API 는 정산 API 다. 같은 결과를 묶어 주는 대시보드 API 를 하나 더 둔다(사용자가 정함). 화면은 「대시보드」와 「정산 내역」 두 탭이고 주소를 역할·딜러·달로 나눈다(`/owner/dashboard/2026-11`, `/dealer/d-02/2026-11`, 사용자가 정함). 주소마다 `src/app` 에 폴더가 있고, 목록의 검색·필터·정렬은 `?` 뒤에 둔다(사용자가 정함). 탭마다 자기 API 를 실제로 호출한다. 시험용 계정 13개로 로그인한다(사용자가 정함). 배포와 DB 는 만들지 않는다.
+- 중심이 되는 API 는 정산 API 다. 같은 결과를 묶어 주는 대시보드 API 를 하나 더 둔다(사용자가 정함). 화면은 「대시보드」와 「정산 내역」 두 탭이고 주소를 역할·딜러·달로 나눈다(`/owner/dashboard/2026-11`, `/dealer/d-02/2026-11`, 사용자가 정함). 주소마다 `src/app` 에 폴더가 있고, 목록의 검색·필터·정렬은 `?` 뒤에 둔다(사용자가 정함). 탭마다 자기 API 를 실제로 호출한다. 시험용 계정 13개로 로그인하고, JWT 액세스 토큰(1일)과 리프레시 토큰(7일)을 HttpOnly 쿠키에만 둔다(사용자가 정함). 배포는 만들지 않는다. 자료는 PostgreSQL 에 둔다(사용자가 정함).
 - 요구사항에 없는 규칙은 가정이다. 정한 가정은 `문서/README.md` 에 남긴다.
 
 ## 3. 스택과 명령
@@ -104,8 +104,9 @@ Next.js 16(App Router, Cache Components 켜짐) · React 19 · TypeScript strict
 | 할 일 | 명령 |
 |---|---|
 | 개발 서버 | `npm run dev` |
+| 표 만들기와 예시 자료 | `npm run db:setup` (비어 있을 때만 넣는다. 여러 번 돌려도 된다) |
 | 타입 검사 · 린트 · 테스트 | `npm run typecheck` · `npm run lint` · `npm test` |
-| 테스트 하나만 | `node --test tests/이름.test.ts` · 화면은 `node tests/ui/run.mjs` (`tests/ui`) |
+| 테스트 하나만 | `node --env-file-if-exists=.env.local --test tests/이름.test.ts` · 화면은 `node tests/ui/run.mjs` (`tests/ui`) |
 | 실제 브라우저 시험 | `npm run test:e2e` (처음 한 번 `npm run test:e2e:install`) |
 | 빌드 | `npm run build` |
 | 한 달 확정 | `npm run confirm -- 2026-10` (되돌리는 기능이 없다. 사용자가 시킬 때만) |
@@ -114,10 +115,10 @@ Next.js 16(App Router, Cache Components 켜짐) · React 19 · TypeScript strict
 
 ```
 화면  src/app 의 주소별 폴더([role], dealer, login), src/components, src/lib
-  │   HTTP 로만: GET /api/settlements/2026-11, GET /api/dashboard/2026-11, GET·POST·DELETE /api/session
+  │   HTTP 로만: GET /api/settlements/2026-11, GET /api/dashboard/2026-11, GET·POST·DELETE /api/session, POST /api/session/refresh
 껍데기 src/app/api/**/route.ts, src/proxy.ts   요청을 읽어 넘기기만
   │
-서버  src/server   파일 읽기, 로그인 쿠키와 보는 사람 확인, 검색·필터, 오류 응답, 확정 CLI
+서버  src/server   DB 읽기와 확정(db·store), 토큰과 로그인(session·logins), 보는 사람(viewer), 검색·필터(narrow), 응답(api·answer), 준비·확정 CLI
   │
 출력  src/views    가린 결과 → 대시보드·합계 상세·근거 문장·CSV·알림 글자
   │
@@ -126,10 +127,11 @@ Next.js 16(App Router, Cache Components 켜짐) · React 19 · TypeScript strict
 
 - 화살표는 아래로만 간다. 안쪽은 바깥쪽을 가져오지 않는다. 어기면 ESLint 가 막는다.
 - 화면은 `src/views/format.ts` 의 글자 함수만 함께 쓴다. `server` 와 `domain` 은 가져오지 않는다.
-- 자료 흐름: `loadDataset → settleMonth → narrow(볼 수 있는 칸으로만 거름) → project(역할로 가림) → JSON·CSV·알림`. 화면은 금액을 더하거나 묶지 않는다. `project()` 를 거치지 않은 값은 어디에도 내보내지 않는다.
-- `src/components/ui/` 는 shadcn 원본이다. `src/lib/` 에는 주소 규칙, 목록 조건, 계정, API 부르기(axios 는 여기서만), 정렬, 글자 크기를 둔다.
+- 자료 흐름: `loadMonth → settleOnce(settleMonth) → narrow(볼 수 있는 칸으로만 거름) → project(역할로 가림) → JSON·CSV·알림`. 화면은 금액을 더하거나 묶지 않는다. `project()` 를 거치지 않은 값은 어디에도 내보내지 않는다.
+- `src/components/` 는 화면마다 폴더(`layout`·`login`·`dashboard`·`settlement`)를 두고, 두 폴더 이상이 쓰는 부품과 훅만 `common/` 에 모은다. 문구는 `copy.ts`, 함께 쓰는 클래스는 `styles.ts`, `ui/` 는 shadcn 원본이다. `src/lib/` 에는 화면이 쓰는 순수 함수를 둔다: 주소 규칙, 목록 조건, 계정, API 부르기(axios 는 `api.ts` 에서만), 정렬, 글자 크기.
 - 문서는 `문서/`, 화면 기준과 작업 기록은 `docs/` 에 둔다. 동작이나 구조를 바꾸면 같은 커밋에서 이 둘과 실행계획의 체크리스트·10절도 맞춘다.
-- `data/seed.json` 은 예시 자료, `data/confirmed.json` 은 확정 사본이다(손으로 고치지 않는다).
+- 자료는 PostgreSQL 에 있다. 표·제약 조건·확정한 달을 지키는 트리거는 `db/migrations/번호_이름.sql` 이고, 이미 돌린 파일은 고치지 말고 새 번호로 더한다. `data/seed.json` 과 `data/confirmed.json` 은 `db:setup` 이 빈 DB 에 넣는 예시 원본이다(손으로 고치지 않는다).
+- 접속 정보는 `.env.local` 의 `DATABASE_URL`(앱)과 `TEST_DATABASE_URL`(시험)에, 토큰의 서명 열쇠는 `JWT_SECRET` 에만 둔다. 읽거나 찍지 않는다.
 - 이 구조를 고른 이유: 가장 중요한 계산과 공개 범위를 Next 없이 바로 시험할 수 있다. 화면이 하나라 기능별 폴더(FSD), 서버 액션, 저장소 인터페이스 같은 층은 만들지 않는다.
 
 ## 5. 일하는 법

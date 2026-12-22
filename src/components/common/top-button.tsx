@@ -3,20 +3,15 @@
 import { useSyncExternalStore } from 'react';
 import { ArrowUpIcon } from 'lucide-react';
 import { COPY } from '@/components/copy';
+import { oncePerFrame } from '@/lib/once-per-frame';
 import { cn } from '@/lib/utils';
 
-/** 스크롤은 한 번에 수십 번 알려 온다. 화면을 한 번 그릴 때 한 번만 본다 */
 const onScroll = (notify: () => void) => {
-  let frame = 0;
-  const once = () => {
-    frame ||= requestAnimationFrame(() => {
-      frame = 0;
-      notify();
-    });
-  };
+  const frame = { current: 0 };
+  const once = () => oncePerFrame(frame, notify);
   window.addEventListener('scroll', once, { passive: true });
   return () => {
-    cancelAnimationFrame(frame);
+    cancelAnimationFrame(frame.current);
     window.removeEventListener('scroll', once);
   };
 };

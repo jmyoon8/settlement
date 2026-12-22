@@ -2,7 +2,7 @@ import { ChevronDownIcon, ChevronUpIcon } from 'lucide-react';
 import { COPY } from '@/components/copy';
 import { cn } from '@/lib/utils';
 
-/** 표 바깥 왼쪽 여백의 세로 번호(여백은 use-settlement.tsx 의 main 과 app-header.tsx 가 함께 정한다). 목록은 하나로 이어져 있고, 번호는 그 안의 위치로 데려간다. size 는 번호 하나가 가리키는 줄 수다 */
+/** 표 바깥 왼쪽 여백의 세로 번호(여백은 styles.ts 의 main 과 app-header.tsx 가 함께 정한다). 목록은 하나로 이어져 있고, 번호는 그 안의 위치로 데려간다. size 는 번호 하나가 가리키는 줄 수다 */
 export function Pager({ page, size, total, onPage }: { page: number; size: number; total: number; onPage: (page: number) => void }) {
   const last = Math.ceil(total / size) - 1;
   const button = 'flex size-control-sm items-center justify-center rounded-md text-body-xs tabular-nums transition-colors duration-150';
@@ -11,7 +11,7 @@ export function Pager({ page, size, total, onPage }: { page: number; size: numbe
     return (
       // disabled 로 끄면 방금 누른 키보드 초점이 사라져서 aria-disabled 로 둔다
       <button type="button" aria-label={label} aria-disabled={off} onClick={() => !off && onPage(to)} className={cn(button, off ? 'cursor-default text-border-strong' : 'hover:bg-accent')}>
-        <Icon aria-hidden="true" className="size-4" />
+        <Icon aria-hidden="true" className="size-5" />
       </button>
     );
   };
@@ -28,7 +28,7 @@ export function Pager({ page, size, total, onPage }: { page: number; size: numbe
             aria-label={`${COPY.pager.page(i + 1)}, ${range}`}
             aria-current={i === page ? 'true' : undefined}
             onClick={() => onPage(i)}
-            className={cn(button, i === page ? 'bg-primary font-bold text-primary-foreground' : 'font-medium hover:bg-accent')}
+            className={cn(button, i === page ? 'bg-accent font-bold text-primary' : 'font-medium hover:bg-accent')}
           >
             {i + 1}
           </button>

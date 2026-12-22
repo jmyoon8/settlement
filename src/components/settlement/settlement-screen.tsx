@@ -1,24 +1,30 @@
 'use client';
 
 import { useSearchParams } from 'next/navigation';
-import { Suspense, useEffect, useRef, useState } from 'react';
-import { ChevronRightIcon, DownloadIcon, XIcon } from 'lucide-react';
+import { Suspense, useEffect, useState } from 'react';
+import { ChevronRightIcon, DownloadIcon } from 'lucide-react';
+import { Filters } from '@/components/common/filter-bar';
+import { LoadError, LoadStatus } from '@/components/common/load-state';
+import { Money } from '@/components/common/money';
+import { ConfirmBadge } from '@/components/common/status-badge';
+import { TopButton } from '@/components/common/top-button';
+import { useSettlement } from '@/components/common/use-settlement';
 import { COPY, STATUS } from '@/components/copy';
-import { Filters } from '@/components/filter-bar';
-import { FilterDialog } from '@/components/filter-dialog';
-import { Hint } from '@/components/hint';
-import { SearchBox } from '@/components/search-box';
-import { card, LoadError, LoadStatus, main, useSettlement } from '@/components/use-settlement';
-import { TopButton } from '@/components/top-button';
-import { cellOf, ConfirmBadge, Money, SettlementCards, SettlementTable } from '@/components/settlement-table';
-import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
+import { DetailDialog } from '@/components/settlement/detail-dialog';
+import { FilterDialog } from '@/components/settlement/filter-dialog';
+import { Hint } from '@/components/settlement/hint';
+import { SearchBox } from '@/components/settlement/search-box';
+import { SettlementCards } from '@/components/settlement/settlement-cards';
+import { SettlementTable } from '@/components/settlement/settlement-table';
+import { useDownload } from '@/components/settlement/use-download';
+import { card, main, toolbarButton } from '@/components/styles';
 import { Skeleton } from '@/components/ui/skeleton';
 import { NO_FILTER, readList, writeList, type Filter, type List } from '@/lib/list-query';
 import { dealerLabel, type Role, type View } from '@/lib/routes';
-import { downloadSettlement, filterQuery, type Settlement, type Step } from '@/lib/settlement-api';
+import { filterQuery } from '@/lib/settlement-api';
 import { sortRows } from '@/lib/sort';
 import { cn } from '@/lib/utils';
-import { cellText, monthText, won } from '@/views/format';
+import { cellText, won } from '@/views/format';
 
 /** 표의 칸이 적어 좁은 화면에서도 표가 들어가는 역할 */
 const columnsFew = new Set<Role>(['viewer', 'dealer']);
@@ -50,21 +56,18 @@ function SettlementList({ view, search }: { view: View; search: string }) {
   const narrowed = !!(filter.dealers.length || filter.pharmas.length || filter.met);
   const found = narrowed || !!q;
   const [detail, setDetail] = useState<number | 'total' | null>(null);
-  const [downloadError, setDownloadError] = useState('');
-  const [downloading, setDownloading] = useState(false);
-  // 떠나면 내려받기도 끊는다. 늦게 도착한 이전 화면의 파일이 저장되지 않게 한다
-  const leaving = useRef<AbortController | null>(null);
+  // 줄인 파일을 그 달 전체로 읽지 않게 이름에 남긴다
+  const part = filter.pharmas.length || filter.met || q ? ['filtered'] : [];
+  const { download, downloading, error: downloadError } = useDownload(query, `${['settlement', month, role, ...(showDealer ? filter.dealers : [dealerId]), ...part].join('-')}.csv`);
 
-  useEffect(() => {
-    const ctrl = new AbortController();
-    leaving.current = ctrl;
-    return () => {
-      ctrl.abort();
+  // 떠나면 열어 둔 창과 치던 글자를 비운다
+  useEffect(
+    () => () => {
       setDetail(null);
-      setDownloadError('');
       setDraft(null);
-    };
-  }, [role, dealerId, month]);
+    },
+    [role, dealerId, month],
+  );
 
   /** 조건을 주소에 적는다. 화면은 주소를 다시 읽어 바뀐다. 필터는 방문 기록을 남기고(뒤로 가면 앞 조건), 정렬은 남기지 않는다 */
   function move(next: Partial<List>, how: 'pushState' | 'replaceState' = 'pushState') {
@@ -85,42 +88,18 @@ function SettlementList({ view, search }: { view: View; search: string }) {
     return () => window.removeEventListener('popstate', back);
   }, []);
 
-  async function download() {
-    setDownloadError('');
-    setDownloading(true);
-    const signal = leaving.current?.signal;
-    try {
-      const blob = await downloadSettlement(query, signal);
-      if (signal?.aborted) return;
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      // 줄인 파일을 그 달 전체로 읽지 않게 이름에 남긴다
-      const part = filter.pharmas.length || filter.met || q ? ['filtered'] : [];
-      a.download = `${['settlement', month, role, ...(showDealer ? filter.dealers : [dealerId]), ...part].join('-')}.csv`;
-      a.click();
-      URL.revokeObjectURL(url);
-    } catch (error) {
-      if (signal?.aborted) return;
-      setDownloadError((error as Error).message || COPY.downloadError);
-    } finally {
-      setDownloading(false);
-    }
-  }
-
   const focus = data?.focus ?? '';
   const sort = list.sort.filter((s) => has(s.key));
   const rows = sortRows(data?.rows ?? [], sort);
   const cols = columnsFew.has(role) ? 'few' : 'many';
   const nameOf = (id: string) => data?.options.dealers.find((d) => d.id === id)?.name ?? dealerLabel(id);
+  const dealerNames = filter.dealers.map(nameOf).join(', ');
   const names = [
     ...(showDealer ? (data?.options.dealers ?? []).map((d) => ({ label: d.name, kind: COPY.filter.dealer })) : []),
     ...(data?.options.pharmas ?? []).map((label) => ({ label, kind: COPY.filter.pharma })),
     ...(data?.options.hospitals ?? []).map((label) => ({ label, kind: COPY.search.hospital })),
   ];
   const table = { columns: data?.columns ?? [], rows, focus, showDealer, found, onDetail: setDetail };
-  const row = typeof detail === 'number' ? rows[detail] : undefined;
-  const inReceipt = new Set(row?.steps.flatMap((s) => [s.label, ...s.terms.map((t) => t.label)]));
 
   if (error) return <LoadError role={role} message={error} onRetry={retry} />;
 
@@ -138,7 +117,7 @@ function SettlementList({ view, search }: { view: View; search: string }) {
           <h2 className="order-3 flex items-center gap-2 text-body-md font-bold whitespace-nowrap fits-table:order-none">
             {/* 좁은 화면에서는 탭 이름이 이미 「정산 내역」이라 건수만 보인다 */}
             {data ? <span><span className="sr-only fits-table:not-sr-only">정산 </span>{COPY.count(data.rows.length)}</span> : <Skeleton className="h-5 w-20" />}
-            {data && <Hint text={STATUS[data.status].desc(data.confirmedAt)} className="no-underline"><ConfirmBadge confirmed={data.status === 'confirmed'}>{STATUS[data.status].badge}</ConfirmBadge></Hint>}
+            {data && <Hint text={STATUS[data.status].desc(data.confirmedAt)} className="no-underline"><ConfirmBadge status={data.status} /></Hint>}
           </h2>
           <div className="order-2 flex w-full min-w-0 gap-2 fits-table:order-none fits-table:ml-auto fits-table:w-auto fits-table:flex-1 fits-table:justify-end">
             <SearchBox role={role} cols={cols} label={COPY.search.label[role]} value={draft ?? q} names={names} onType={setDraft} onSearch={searchFor} />
@@ -151,7 +130,7 @@ function SettlementList({ view, search }: { view: View; search: string }) {
             disabled={!rows.length}
             className="order-1 flex w-full flex-col rounded-lg bg-primary px-4 py-3 text-left text-primary-foreground transition-colors duration-150 hover:bg-primary/90 fits-table:hidden"
           >
-            <span className="flex w-full items-center justify-between gap-2 font-medium break-keep">
+            <span className="flex w-full items-center justify-between gap-2 font-medium">
               {data ? `${data.columns.find((c) => c.key === focus)?.label} · ${COPY.total(rows.length, found)}` : <>&nbsp;</>}
               <ChevronRightIcon aria-hidden="true" className="size-4 shrink-0" />
             </span>
@@ -165,9 +144,9 @@ function SettlementList({ view, search }: { view: View; search: string }) {
             onClick={download}
             // 잇달아 눌러도 파일은 하나만 받는다
             disabled={!data || loading || downloading}
-            className="order-4 -mr-3 ml-auto flex h-control-sm items-center gap-1 rounded-md border border-transparent px-3 text-body-xs font-medium whitespace-nowrap transition-colors duration-150 hover:bg-accent fits-table:order-none fits-table:mx-0 fits-table:border-input"
+            className={cn(toolbarButton, 'order-4 -mr-3 ml-auto gap-2 border-transparent fits-table:order-none fits-table:mx-0 fits-table:border-input')}
           >
-            <DownloadIcon aria-hidden="true" className="size-3.5" />
+            <DownloadIcon aria-hidden="true" className="size-4" />
             <span>
               엑셀<span className="sr-only sm:not-sr-only"> 내려받기</span>
             </span>
@@ -177,7 +156,7 @@ function SettlementList({ view, search }: { view: View; search: string }) {
           <div className="flex items-center border-t px-4 text-body-xs fits-table:px-6">
             <p className="min-w-0 truncate text-muted-foreground">
               <span className="sr-only">{COPY.filter.on}: </span>
-              {[q && COPY.search.desc(q), filter.dealers.map(nameOf).join(', '), filter.pharmas.join(', '), filter.met && cellText('thresholdMet', filter.met === 'yes')].filter(Boolean).join(' · ')}
+              {[q && COPY.search.desc(q), dealerNames, filter.pharmas.join(', '), filter.met && cellText('thresholdMet', filter.met === 'yes')].filter(Boolean).join(' · ')}
             </p>
             <button
               type="button"
@@ -207,7 +186,7 @@ function SettlementList({ view, search }: { view: View; search: string }) {
           </div>
         ) : data.rows.length === 0 ? (
           <div className="flex flex-col gap-1 border-t px-4 py-16 text-center">
-            <p className="font-semibold">{found ? COPY.search.empty : COPY.empty.title}</p>
+            <p className="font-bold">{found ? COPY.search.empty : COPY.empty.title}</p>
             <p className="text-muted-foreground">{found ? COPY.search.hint : COPY.empty.desc}</p>
           </div>
         ) : (
@@ -222,123 +201,15 @@ function SettlementList({ view, search }: { view: View; search: string }) {
         )}
       </section>
 
-      <Dialog open={!!row || (detail === 'total' && !!data)} onOpenChange={(open) => !open && setDetail(null)}>
-        <DialogContent
-          data-role={role}
-          showCloseButton={false}
-          className="flex max-h-[calc(100dvh-2rem)] flex-col gap-4 overflow-y-auto p-6 text-body-sm shadow-pop sm:max-w-md"
-        >
-          {detail === 'total' && data && <TotalDetail data={data} found={found} dealer={filter.dealers.map(nameOf).join(', ') || (showDealer ? COPY.allDealers : String(data.rows[0]?.dealerName ?? ''))} />}
-          {row && data && (
-            <>
-              <DetailHead title={cellOf('pharmaName', row)} desc={`${cellOf('dealerName', row)} · ${monthText(data.month)}`} />
-              <dl className="divide-y border-y empty:hidden">
-                {data.columns
-                  // 아래 계산 근거에 나오는 값은 위에서 되풀이하지 않는다
-                  .filter((c) => !['dealerId', 'dealerName', 'pharmaName'].includes(c.key) && !inReceipt.has(c.label))
-                  .map((c) => (
-                    <div key={c.key} className="flex items-center justify-between gap-4 py-2">
-                      <dt className="shrink-0 text-muted-foreground">{c.label}</dt>
-                      <dd className={cn('text-right font-medium break-keep tabular-nums', c.key === focus && 'text-heading-sm font-bold text-primary')}>
-                        {cellOf(c.key, row)}
-                      </dd>
-                    </div>
-                  ))}
-              </dl>
-              <section aria-labelledby="basis" className="flex flex-col gap-3 rounded-lg bg-muted p-4">
-                <h3 id="basis" className="font-semibold">
-                  {COPY.basis}
-                </h3>
-                {row.steps.length === 0 ? <p className="break-keep">{row.basis}</p> : <Receipt steps={row.steps} />}
-              </section>
-            </>
-          )}
-        </DialogContent>
-      </Dialog>
+      <DetailDialog
+        role={role}
+        data={data}
+        detail={typeof detail === 'number' ? rows[detail] : (detail ?? undefined)}
+        dealer={dealerNames || (showDealer ? COPY.allDealers : String(data?.rows[0]?.dealerName ?? ''))}
+        found={found}
+        onClose={() => setDetail(null)}
+      />
       <TopButton className="fits-table:hidden" />
     </main>
-  );
-}
-
-function DetailHead({ title, desc }: { title: string; desc: string }) {
-  return (
-    <div className="flex items-start justify-between gap-4">
-      <div>
-        <DialogTitle className="text-heading-sm font-bold">{title}</DialogTitle>
-        <DialogDescription className="text-body-sm">{desc}</DialogDescription>
-      </div>
-      <DialogClose aria-label="닫기" className="-mt-2 -mr-2 flex size-control shrink-0 items-center justify-center rounded-md transition-colors duration-150 hover:bg-accent">
-        <XIcon aria-hidden="true" className="size-5" />
-      </DialogClose>
-    </div>
-  );
-}
-
-/** 합계 상세: 합계가 나온 식을 먼저, 그 금액을 이루는 딜러별·제약사별 금액을 아래에 둔다 */
-function TotalDetail({ data, dealer, found }: { data: Settlement; dealer: string; found: boolean }) {
-  return (
-    <>
-      <DetailHead title={COPY.total(data.rows.length, found)} desc={`${dealer} · ${monthText(data.month)}`} />
-      <section aria-labelledby="total-basis" className="flex flex-col gap-3 rounded-lg bg-muted p-4">
-        <h3 id="total-basis" className="font-semibold">
-          {COPY.totalBasis}
-        </h3>
-        <Receipt steps={data.total.steps} note={COPY.totalRounding} />
-      </section>
-      {data.total.panels.map((p) => (
-        <section key={p.title} aria-label={p.title}>
-          <h3 className="flex justify-between gap-4 border-b border-border-strong pb-2 font-semibold">
-            {p.title}
-            <span className="tabular-nums">
-              <Money text={won(p.total)} />
-            </span>
-          </h3>
-          <ul className="divide-y">
-            {p.bars.map((b, i) => (
-              <li key={i} className={cn('flex justify-between gap-4 py-1.5', b.amount === 0 && 'text-muted-foreground')}>
-                {b.label}
-                <span className="tabular-nums">
-                  <Money text={won(b.amount)} />
-                </span>
-              </li>
-            ))}
-          </ul>
-        </section>
-      ))}
-    </>
-  );
-}
-
-/** 계산 근거를 영수증처럼: 단계마다 왼쪽에 이름과 식, 오른쪽에 결과. 마지막 단계가 답이다 */
-function Receipt({ steps, note = COPY.rounding }: { steps: Step[]; note?: string }) {
-  return (
-    <>
-      <ol className="flex flex-col gap-3">
-        {steps.map(({ label, result, op, terms }, i) => {
-          const answer = i === steps.length - 1;
-          return (
-            <li key={label} className={cn('flex flex-col', answer && i > 0 && 'border-t border-dashed border-border-strong pt-3')}>
-              <p className={cn('flex items-baseline justify-between gap-4 whitespace-nowrap', answer ? 'font-bold' : 'font-medium')}>
-                {label}
-                <span className={cn('tabular-nums', answer && 'text-heading-sm text-primary')}>
-                  <Money text={result} />
-                </span>
-              </p>
-              {terms.length > 0 && (
-                <p className="flex flex-wrap gap-x-1 text-body-xs text-muted-foreground tabular-nums">
-                  {terms.map((t, at) => (
-                    <span key={t.label} className="whitespace-nowrap">
-                      {at > 0 && `${op} `}
-                      {t.label} {t.text}
-                    </span>
-                  ))}
-                </p>
-              )}
-            </li>
-          );
-        })}
-      </ol>
-      <p className="text-body-xs text-muted-foreground">{note}</p>
-    </>
   );
 }

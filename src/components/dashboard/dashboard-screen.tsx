@@ -1,11 +1,14 @@
 'use client';
 
+import { Filters } from '@/components/common/filter-bar';
+import { LoadError, LoadStatus } from '@/components/common/load-state';
+import { Money } from '@/components/common/money';
+import { ConfirmBadge } from '@/components/common/status-badge';
+import { TopButton } from '@/components/common/top-button';
+import { useSettlement } from '@/components/common/use-settlement';
 import { COPY, STATUS } from '@/components/copy';
-import { TopButton } from '@/components/top-button';
-import { Filters } from '@/components/filter-bar';
-import { ConfirmBadge, Money } from '@/components/settlement-table';
+import { card, main } from '@/components/styles';
 import { Skeleton } from '@/components/ui/skeleton';
-import { card, LoadError, LoadStatus, main, useSettlement } from '@/components/use-settlement';
 import type { View } from '@/lib/routes';
 import type { Panel } from '@/lib/settlement-api';
 import { cn } from '@/lib/utils';
@@ -26,10 +29,10 @@ export function DashboardScreen({ view }: { view: View }) {
       <LoadStatus count={data?.count} loading={loading} />
       <div className="flex flex-col gap-3 px-4 pt-4 sm:px-0 sm:pt-0 lg:h-control-sm lg:flex-row lg:items-center lg:justify-between">
         {/* 휴대폰에서는 배지 아래에 설명을 둔다. 자료가 오기 전에도 그만큼 비워 둬 아래가 밀리지 않는다 */}
-        <p className={cn('order-last flex flex-col items-start gap-2 text-body-xs break-keep text-muted-foreground sm:min-h-6 sm:flex-row sm:items-center lg:order-none', role === 'dealer' ? 'min-h-23' : 'min-h-13')}>
+        <p className={cn('order-last flex flex-col items-start gap-2 text-body-xs text-muted-foreground sm:min-h-6 sm:flex-row sm:items-center lg:order-none', role === 'dealer' ? 'min-h-23' : 'min-h-13')}>
           {data && (
             <>
-              <ConfirmBadge confirmed={data.status === 'confirmed'}>{STATUS[data.status].badge}</ConfirmBadge>
+              <ConfirmBadge status={data.status} />
               {STATUS[data.status].desc(data.confirmedAt)}
             </>
           )}
@@ -50,7 +53,8 @@ export function DashboardScreen({ view }: { view: View }) {
           ))}
         </dl>
       </section>
-      <div className="grid items-start gap-4 lg:grid-cols-2">
+      {/* 딜러별은 줄이 많아 넓게, 제약사별은 좁게 둔다. 딜러의 두 칸은 같은 제약사를 견주는 것이라 폭이 같다 */}
+      <div className={cn('grid items-start gap-4', role === 'dealer' ? 'lg:grid-cols-2' : 'lg:grid-cols-[3fr_2fr]')}>
         {data ? data.panels.map((p) => <BarPanel key={p.title} panel={p} />) : [role === 'dealer' ? 4 : 10, role === 'dealer' ? 4 : 6].map((lines, i) => <BarPanel key={i} lines={lines} />)}
       </div>
       <TopButton className="lg:hidden" />
@@ -58,7 +62,7 @@ export function DashboardScreen({ view }: { view: View }) {
   );
 }
 
-/** 금액을 길이로 견준다. 값이 막대 옆에 모두 적혀 있어 색이나 길이를 못 봐도 읽힌다 */
+/** 금액을 길이로 견준다. 가장 큰 막대만 강조색이다. 값이 막대 옆에 모두 적혀 있어 색이나 길이를 못 봐도 읽힌다 */
 function BarPanel({ panel, lines = 0 }: { panel?: Panel; lines?: number }) {
   const max = Math.max(1, ...(panel?.bars.map((b) => b.amount) ?? []));
   return (
@@ -70,9 +74,9 @@ function BarPanel({ panel, lines = 0 }: { panel?: Panel; lines?: number }) {
               <li key={i} className="col-span-3 grid h-8 grid-cols-subgrid items-center whitespace-nowrap">
                 <span className={cn(b.amount === 0 && 'text-muted-foreground')}>{b.label}</span>
                 <span aria-hidden="true" className="h-2">
-                  <span className="block h-full rounded-r-sm bg-primary" style={{ width: `${(Math.max(0, b.amount) / max) * 100}%` }} />
+                  <span className={cn('block h-full rounded-r-sm', b.amount === max ? 'bg-primary' : 'bg-bar')} style={{ width: `${(Math.max(0, b.amount) / max) * 100}%` }} />
                 </span>
-                <span className={cn('text-right tabular-nums', b.amount === 0 ? 'text-muted-foreground' : i === 0 ? 'font-bold' : 'font-medium')}>
+                <span className={cn('text-right tabular-nums', b.amount === 0 ? 'text-muted-foreground' : b.amount === max ? 'font-bold' : 'font-medium')}>
                   <Money text={won(b.amount)} />
                 </span>
               </li>

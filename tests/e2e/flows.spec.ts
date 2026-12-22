@@ -168,6 +168,26 @@ test('7. 예외: 불러오는 중, 오류, 다시 시도, 로그인 만료', asy
   await ready(page);
   await expect(main(page)).toContainText(OWNER.margin);
   mode = 'ok';
+  const names = async () => (await context.cookies()).map((c) => c.name).toSorted();
+  const both = ['settlement_access', 'settlement_refresh'];
+  // 액세스 토큰만 끝났으면 로그인 화면을 거치지 않는다. 쓰는 중에도, 주소로 바로 열 때도 같다
+  await context.clearCookies({ name: 'settlement_access' });
+  await main(page).getByRole('link', { name: '이전 달' }).click();
+  await expect(page).toHaveURL(/\/owner\/2026-10/);
+  await ready(page);
+  expect(await names()).toEqual(both);
+  await context.clearCookies({ name: 'settlement_access' });
+  await open(page, '/owner/2026-11');
+  await expect(page).toHaveURL(/\/owner\/2026-11/);
+  await expect(main(page)).toContainText(OWNER.margin);
+  expect(await names()).toEqual(both);
+  // 로그아웃하면 복사해 둔 쿠키를 되돌려 놓아도 열리지 않는다
+  const copied = await context.cookies();
+  await page.request.delete('/api/session');
+  expect(await names()).toEqual([]);
+  await context.addCookies(copied);
+  expect((await page.request.get('/api/settlements/2026-11')).status()).toBe(401);
+  // 리프레시 토큰까지 없으면 로그인 화면으로 간다
   await context.clearCookies();
   await main(page).getByRole('link', { name: '이전 달' }).click();
   await expect(page).toHaveURL(/\/login/);

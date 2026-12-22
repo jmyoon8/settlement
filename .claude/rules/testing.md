@@ -7,6 +7,7 @@ paths:
 # 테스트
 
 - 계산·공개 범위·API 는 Node 내장 러너를 쓴다: `node:test` 와 `node:assert/strict`. 파일은 `tests/이름.test.ts`, import 는 상대 경로와 `.ts` 확장자. 화면은 vitest 로 `tests/ui/이름.test.tsx`, 실제 브라우저는 Playwright 로 `tests/e2e/이름.spec.ts` 에 쓰고 `npm run test:e2e` 로 따로 돌린다.
+- DB 를 쓰는 시험은 `tests/db.ts` 의 `openDb`(시험마다 새 schema)나 `seededApp`(route 를 부를 때)로만 붙는다. `TEST_DATABASE_URL` 만 쓴다. 계산·공개 범위 시험에는 `readSeed()` 나 `smallData()` 를 넘기고 DB 를 쓰지 않는다.
 - 숨긴 값이 「없다」를 보는 화면 시험은 내용이 그려진 것을 먼저 확인한다. 빈 화면은 늘 통과한다.
 - 기대값은 손으로 계산한 숫자를 적는다. 구현 함수를 다시 불러 만들지 않는다.
 - 계산은 경계를 본다: 기준 금액과 같을 때와 1원 넘을 때, 원 미만 내림, 0원, 미확인 처방, 확정한 달.
