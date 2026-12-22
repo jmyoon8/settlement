@@ -5,6 +5,9 @@ import { DELETE, GET as ME, POST } from '../src/app/api/session/route.ts';
 import { GET } from '../src/app/api/settlements/[month]/route.ts';
 import { ACCOUNTS, canOpen } from '../src/lib/accounts.ts';
 import { accountOf, issueToken } from '../src/server/session.ts';
+import { seededApp } from './db.ts';
+
+seededApp();
 
 const login = (body: unknown) => POST(new Request('http://localhost/api/session', { method: 'POST', body: typeof body === 'string' ? body : JSON.stringify(body) }));
 const settlement = (headers: Record<string, string>, query = '') =>

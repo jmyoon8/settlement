@@ -4,23 +4,28 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import userEvent from '@testing-library/user-event';
 import { useState, type ComponentProps } from 'react';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { AppHeader, Brand } from '@/components/app-header';
-import { DashboardScreen } from '@/components/dashboard-screen';
-import { Filters } from '@/components/filter-bar';
-import { FilterDialog } from '@/components/filter-dialog';
-import { Clip, Hint } from '@/components/hint';
-import { LinkPending } from '@/components/link-pending';
-import { LoginScreen } from '@/components/login-screen';
-import { NoticeBox } from '@/components/notice-box';
-import { Pager } from '@/components/pager';
-import { SearchBox } from '@/components/search-box';
-import { ConfirmBadge, Money, SettlementCards, SettlementTable } from '@/components/settlement-table';
-import { TopButton } from '@/components/top-button';
-import { LoadError, LoadStatus } from '@/components/use-settlement';
+import { Brand } from '@/components/common/brand';
+import { Filters } from '@/components/common/filter-bar';
+import { LinkPending } from '@/components/common/link-pending';
+import { LoadError, LoadStatus } from '@/components/common/load-state';
+import { Money } from '@/components/common/money';
+import { ConfirmBadge } from '@/components/common/status-badge';
+import { TopButton } from '@/components/common/top-button';
+import { DashboardScreen } from '@/components/dashboard/dashboard-screen';
+import { AppHeader } from '@/components/layout/app-header';
+import { NoticeBox } from '@/components/layout/notice-box';
+import { LoginScreen } from '@/components/login/login-screen';
+import { FilterDialog } from '@/components/settlement/filter-dialog';
+import { Clip, Hint } from '@/components/settlement/hint';
+import { Pager } from '@/components/settlement/pager';
+import { SearchBox } from '@/components/settlement/search-box';
+import { SettlementCards } from '@/components/settlement/settlement-cards';
+import { SettlementTable } from '@/components/settlement/settlement-table';
 import { ACCOUNTS } from '@/lib/accounts';
+import { api } from '@/lib/api';
 import { NO_FILTER } from '@/lib/list-query';
 import type { Role } from '@/lib/routes';
-import { api, type Settlement } from '@/lib/settlement-api';
+import type { Settlement } from '@/lib/settlement-api';
 import type { Sort } from '@/lib/sort';
 import { getDashboard, getSettlement } from '../../src/server/api.ts';
 import { as, MONTH, smallData } from '../fixtures.ts';
@@ -39,7 +44,7 @@ vi.mock('next/navigation', () => ({ usePathname: () => path }));
 vi.mock('next/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props} />, useLinkStatus: () => ({ pending }) }));
 
 const dealerOf = (role: Role) => (role === 'dealer' ? 'd-x1' : undefined);
-const settlement = (role: Role): Settlement => JSON.parse(getSettlement({ month: MONTH, headers: as(role, dealerOf(role)) }, smallData).body);
+const settlement = async (role: Role): Promise<Settlement> => JSON.parse((await getSettlement({ month: MONTH, headers: as(role, dealerOf(role)) }, smallData)).body);
 const owner = { role: 'owner', dealerId: '', month: MONTH } as const;
 
 let calls: string[] = [];
@@ -53,7 +58,7 @@ function serve(role: Role, fail = false) {
     const viewer = { 'x-viewer': role === 'dealer' ? 'dealer/d-x1' : role };
     if (fail) return { config, status: 500, statusText: '', headers: viewer, data: {} };
     if (url.includes('/api/session')) return { config, status: 200, statusText: '', headers: viewer, data: { name: '홍길동', home: '/' } };
-    const res = getDashboard({ month: /\d{4}-\d{2}/.exec(url)?.[0] ?? '', headers: as(role, dealerOf(role)) }, smallData);
+    const res = await getDashboard({ month: /\d{4}-\d{2}/.exec(url)?.[0] ?? '', headers: as(role, dealerOf(role)) }, smallData);
     return { config, status: res.status, statusText: '', headers: viewer, data: JSON.parse(res.body) };
   };
 }
@@ -144,14 +149,14 @@ test('달 고르기: 조건을 들고 옮기고, 자료가 없는 달과 끝 달
   expect(text()).toContain('9월 자료 없음');
 });
 
-const dialog = (role: Role, onApply = vi.fn()) => {
-  const data = settlement(role);
+const dialog = async (role: Role, onApply = vi.fn()) => {
+  const data = await settlement(role);
   render(<FilterDialog view={{ role, dealerId: dealerOf(role) ?? '', month: MONTH }} filter={NO_FILTER} sort={[]} onApply={onApply} options={data.options} columns={data.columns} cols="many" />);
   return onApply;
 };
 
 test('필터 창: 여러 개를 고르고 「적용」을 눌러야 바뀐다', async () => {
-  const onApply = dialog('owner');
+  const onApply = await dialog('owner');
   await userEvent.click(screen.getByRole('button', { name: '필터' }));
   await userEvent.click(await screen.findByRole('checkbox', { name: '홍길동' }));
   await userEvent.click(screen.getByRole('checkbox', { name: '알파제약' }));
@@ -163,7 +168,7 @@ test('필터 창: 여러 개를 고르고 「적용」을 눌러야 바뀐다', 
 });
 
 test('필터 창: 닫으면 고르던 것을 버리고, 초기화는 고른 것을 모두 푼다', async () => {
-  const onApply = dialog('owner');
+  const onApply = await dialog('owner');
   await userEvent.click(screen.getByRole('button', { name: '필터' }));
   await userEvent.click(await screen.findByRole('checkbox', { name: '홍길동' }));
   await userEvent.click(screen.getByRole('button', { name: '초기화' }));
@@ -176,12 +181,12 @@ test('필터 창: 닫으면 고르던 것을 버리고, 초기화는 고른 것�
 });
 
 test('필터 창: 못 보는 칸의 조건은 없다(보기 전용은 지급 기준, 딜러는 딜러)', async () => {
-  dialog('viewer');
+  await dialog('viewer');
   await userEvent.click(screen.getByRole('button', { name: '필터' }));
   await screen.findByRole('checkbox', { name: '홍길동' });
   expect(screen.queryByRole('checkbox', { name: '충족' })).toBeNull();
   cleanup();
-  dialog('dealer');
+  await dialog('dealer');
   await userEvent.click(screen.getByRole('button', { name: '필터' }));
   await screen.findByRole('checkbox', { name: '알파제약' });
   expect(screen.queryByRole('checkbox', { name: '홍길동' })).toBeNull();
@@ -260,15 +265,15 @@ test('낱말 설명: 설명이 있으면 읽어 주고, 없으면 글자만 둔�
   expect(screen.getByText('아주 긴 거래처 이름')).toBeTruthy();
 });
 
-const table = (role: Role, over: { sort?: Sort[]; found?: boolean } = {}) => {
-  const data = settlement(role);
+const table = async (role: Role, over: { sort?: Sort[]; found?: boolean } = {}) => {
+  const data = await settlement(role);
   const on = { onSort: vi.fn(), onDetail: vi.fn(), onTotal: vi.fn() };
   render(<SettlementTable columns={data.columns} rows={data.rows} totals={data.totals} focus={data.focus} showDealer={role !== 'dealer'} found={over.found ?? false} sort={over.sort ?? []} {...on} />);
   return { data, ...on };
 };
 
-test.each(['owner', 'accountant', 'viewer', 'dealer'] as const)('표: %s 의 머리글은 API 가 준 칸 그대로다', (role) => {
-  const { data } = table(role);
+test.each(['owner', 'accountant', 'viewer', 'dealer'] as const)('표: %s 의 머리글은 API 가 준 칸 그대로다', async (role) => {
+  const { data } = await table(role);
   const heads = screen.getAllByRole('columnheader').map((h) => h.textContent ?? '');
   const want = data.columns.filter((c) => c.key !== 'dealerId' && (role !== 'dealer' || c.key !== 'dealerName')).map((c) => c.label);
   expect(heads.length).toBe(want.length + 1);
@@ -276,7 +281,7 @@ test.each(['owner', 'accountant', 'viewer', 'dealer'] as const)('표: %s 의 머
 });
 
 test('표: 합계는 API 의 값이고, 눌러서 상세와 정렬을 부른다', async () => {
-  const { onSort, onDetail, onTotal } = table('owner');
+  const { onSort, onDetail, onTotal } = await table('owner');
   // 90,000 + 46,681 (손으로 계산한 회사 수익)
   expect(text()).toContain('136,681원');
   expect(text()).toContain('전체 3건 합계');
@@ -288,18 +293,18 @@ test('표: 합계는 API 의 값이고, 눌러서 상세와 정렬을 부른다'
   expect(onTotal).toHaveBeenCalledTimes(1);
 });
 
-test('표: 정렬하면 방향을 알리고 이름을 묶지 않으며, 거른 합계는 「검색 결과」라고 적는다', () => {
-  table('owner');
+test('표: 정렬하면 방향을 알리고 이름을 묶지 않으며, 거른 합계는 「검색 결과」라고 적는다', async () => {
+  await table('owner');
   expect(screen.getAllByRole('rowheader').length).toBe(2);
   cleanup();
-  table('owner', { sort: [{ key: 'payout', desc: true }], found: true });
+  await table('owner', { sort: [{ key: 'payout', desc: true }], found: true });
   expect(screen.getAllByRole('rowheader').length).toBe(3);
   expect(screen.getByRole('columnheader', { name: /^딜러 지급액/ }).getAttribute('aria-sort')).toBe('descending');
   expect(text()).toContain('검색 결과 3건 합계');
 });
 
 test.each(['owner', 'dealer'] as const)('휴대폰 카드: %s 의 줄마다 하나이고, 누르면 상세를 부른다', async (role) => {
-  const data = settlement(role);
+  const data = await settlement(role);
   const onDetail = vi.fn();
   render(<SettlementCards columns={data.columns} rows={data.rows} focus={data.focus} showDealer={role !== 'dealer'} found={false} sort={[]} onDetail={onDetail} />);
   const cards = screen.getAllByRole('button');
@@ -312,7 +317,7 @@ test.each(['owner', 'dealer'] as const)('휴대폰 카드: %s 의 줄마다 하�
 test('금액과 배지: 읽히는 글자는 그대로이고, 상태를 글자로도 적는다', () => {
   render(<p><Money text="1,234원" /></p>);
   expect(text()).toBe('1,234원');
-  render(<ConfirmBadge confirmed>정산 확정</ConfirmBadge>);
+  render(<ConfirmBadge status="confirmed" />);
   expect(screen.getByText('정산 확정')).toBeTruthy();
 });
 

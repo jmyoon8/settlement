@@ -1,27 +1,30 @@
-import { readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import type { Pool, PoolClient } from 'pg';
 import { AppError } from '../domain/errors.ts';
-import { checkSnapshot, deepFreeze, settleMonth } from '../domain/settle.ts';
-import type { Dataset, Settlement } from '../domain/types.ts';
+import { checkSnapshot, confirmMonth, deepFreeze, settleMonth } from '../domain/settle.ts';
+import type { Dataset, Settlement, SettlementRow } from '../domain/types.ts';
+import { appPool, SNAPSHOT, transaction, WRITE } from './db.ts';
 
-// 데이터베이스 대신 JSON 파일을 쓴다. 예시 자료는 data/seed.json, 확정 기록은 data/confirmed.json 에 둔다.
-// import.meta.url 은 Next 번들에서 다른 곳을 가리켜, 프로젝트 폴더에서 실행한다고 보고 찾는다(npm 스크립트·next start 모두 그렇다)
-export const SEED_PATH = join(process.cwd(), 'data', 'seed.json');
-const CONFIRMED_PATH = join(process.cwd(), 'data', 'confirmed.json');
+// 표의 모양과 DB 가 스스로 막는 것은 db/migrations 에 있다
 
-// 파일이 그대로면 앞에 읽은 자료를 쓴다. 여러 요청이 함께 쓰므로 얼려 둔다.
-// 요청마다 파일의 시각과 크기를 보므로, 확정하거나 자료를 바꾸면 서버를 다시 띄우지 않아도 다음 요청부터 보인다
-const loaded = new Map<string, { stamp: string; data: Dataset }>();
+type Kept = { version: string; months: Map<string, Dataset> };
+const loaded = new WeakMap<Pool, Kept>();
 
-export function loadDataset(seedPath = SEED_PATH, confirmedPath = CONFIRMED_PATH): Dataset {
-  const key = `${seedPath}\n${confirmedPath}`;
-  // 읽기 전에 잰다. 읽는 사이에 바뀌면 다음 요청에서 시각이 달라 다시 읽는다
-  const stamp = `${stampOf(seedPath)} ${stampOf(confirmedPath)}`;
-  const kept = loaded.get(key);
-  if (kept?.stamp === stamp) return kept.data;
-  const data = deepFreeze(readDataset(seedPath, confirmedPath));
-  loaded.set(key, { stamp, data });
-  return data;
+/**
+ * 정산 한 달에 드는 자료. 한 시점의 것만 읽고, 자료의 판(data_version)이 그대로면 앞에 읽은 것을 쓴다.
+ * 여러 요청이 함께 쓰므로 얼려 둔다. 확정하거나 자료를 바꾸면 판이 달라져 다음 요청부터 보인다.
+ */
+export function loadMonth(month: string, pool = appPool()): Promise<Dataset> {
+  return transaction(pool, SNAPSHOT, async (client) => {
+    const version = await versionOf(client, 'SELECT version FROM data_version');
+    let kept = loaded.get(pool);
+    if (kept?.version !== version) loaded.set(pool, (kept = { version, months: new Map() }));
+    const known = kept.months.get(month);
+    if (known) return known;
+    const data = deepFreeze(await readMonth(client, month));
+    // 빈 달은 기억하지 않는다. 없는 달을 계속 물어도 메모리가 늘지 않는다
+    if (data.prescriptions.length || data.confirmed[month]) kept.months.set(month, data);
+    return data;
+  });
 }
 
 const settled = new WeakMap<Dataset, Map<string, Settlement>>();
@@ -33,48 +36,69 @@ export function settleOnce(data: Dataset, month: string): Settlement {
   const kept = months.get(month);
   if (kept) return kept;
   const result = deepFreeze(settleMonth(data, month));
-  // 빈 달은 기억하지 않는다. 없는 달을 계속 물어도 메모리가 늘지 않는다
   if (result.rows.length) settled.set(data, months.set(month, result));
   return result;
 }
 
-function stampOf(path: string) {
-  try {
-    const { mtimeNs, size, ino } = statSync(/* turbopackIgnore: true */ path, { bigint: true });
-    return `${mtimeNs}-${size}-${ino}`;
-  } catch (error) {
-    throw new AppError('data_invalid', `${path}: ${String(error)}`);
-  }
+export const dealerName = (id: string, pool = appPool()): Promise<string | undefined> =>
+  transaction(pool, SNAPSHOT, async (client) => (await client.query<{ name: string }>('SELECT name FROM dealers WHERE id = $1', [id])).rows[0]?.name);
+
+/**
+ * 그 달을 확정해 사본을 남긴다. 되돌리는 기능은 없다.
+ * 자료의 판을 잠그고 읽는다. 처방을 바꾸거나 확정하는 다른 사람도 같은 줄을 잠그므로, 확정한 금액과 원천이 어긋나지 않는다.
+ */
+export function confirm(month: string, at: Date, pool = appPool()): Promise<void> {
+  return transaction(pool, WRITE, async (client) => {
+    await versionOf(client, 'SELECT version FROM data_version FOR UPDATE');
+    const { confirmed } = confirmMonth(await readMonth(client, month), month, at);
+    await insertSnapshot(client, confirmed[month]!);
+  });
 }
 
-function readDataset(seedPath: string, confirmedPath: string): Dataset {
-  const seed = readJson(seedPath) as Partial<Dataset> | null;
-  if (!Array.isArray(seed?.pharmas) || !Array.isArray(seed.dealers) || !Array.isArray(seed.prescriptions))
-    throw new AppError('data_invalid', seedPath);
-  // 확정 기록이 없거나 상했으면 멈춘다 — 빈 기록으로 보면 확정한 달이 조용히 다시 계산된다
-  const confirmed = readJson(confirmedPath) as Dataset['confirmed'] | null;
-  if (!confirmed || typeof confirmed !== 'object' || Array.isArray(confirmed) || !Object.values(confirmed).every((s) => Array.isArray(s?.rows)))
-    throw new AppError('data_invalid', confirmedPath);
-  for (const [month, snapshot] of Object.entries(confirmed)) checkSnapshot(month, snapshot);
-  return { pharmas: seed.pharmas, dealers: seed.dealers, prescriptions: seed.prescriptions, confirmed };
+async function versionOf(client: PoolClient, sql: string) {
+  const version = (await client.query<{ version: string }>(sql)).rows[0]?.version;
+  if (!version) throw new AppError('data_invalid', 'data_version');
+  return version;
 }
 
-function readJson(path: string): unknown {
-  try {
-    return JSON.parse(readFileSync(/* turbopackIgnore: true */ path, 'utf8'));
-  } catch (error) {
-    throw new AppError('data_invalid', `${path}: ${String(error)}`);
-  }
+async function readMonth(client: PoolClient, month: string): Promise<Dataset> {
+  const pharmas = await client.query<Dataset['pharmas'][number]>('SELECT id, name, received_rate_bp AS "receivedRateBp", monthly_threshold AS "monthlyThreshold" FROM pharmas ORDER BY id');
+  const dealers = await client.query<Dataset['dealers'][number]>(
+    `SELECT d.id, d.name, d.kind, coalesce(jsonb_object_agg(r.pharma_id, r.rate_bp) FILTER (WHERE r.pharma_id IS NOT NULL), '{}') AS rates
+     FROM dealers d LEFT JOIN dealer_rates r ON r.dealer_id = d.id GROUP BY d.id ORDER BY d.id`,
+  );
+  const snapshot = await readSnapshot(client, month);
+  // 확정한 달은 사본만 쓴다
+  const prescriptions = snapshot
+    ? []
+    : (await client.query<Dataset['prescriptions'][number]>('SELECT id, month, dealer_id AS "dealerId", hospital, pharma_id AS "pharmaId", amount, verified FROM prescriptions WHERE month = $1 ORDER BY id', [month])).rows;
+  return { pharmas: pharmas.rows, dealers: dealers.rows, prescriptions, confirmed: snapshot ? { [month]: snapshot } : {} };
 }
 
-/** 옆에 다 쓴 뒤 이름을 바꾼다. 쓰다가 끊겨도 예전 확정 기록이 그대로 남고, 읽는 쪽은 반쯤 쓴 파일을 보지 않는다 */
-export function saveConfirmed(confirmed: Dataset['confirmed'], path = CONFIRMED_PATH) {
-  const text = `${JSON.stringify(confirmed, null, 2)}\n`;
-  const draft = `${path}.${process.pid}.tmp`;
-  try {
-    writeFileSync(/* turbopackIgnore: true */ draft, text, 'utf8');
-    renameSync(/* turbopackIgnore: true */ draft, path);
-  } finally {
-    rmSync(/* turbopackIgnore: true */ draft, { force: true });
-  }
+async function readSnapshot(client: PoolClient, month: string): Promise<Settlement | undefined> {
+  const head = (await client.query<{ confirmedAt: Date }>('SELECT confirmed_at AS "confirmedAt" FROM confirmed_settlements WHERE month = $1', [month])).rows[0];
+  if (!head) return undefined;
+  const { rows } = await client.query<SettlementRow>(
+    `SELECT dealer_id AS "dealerId", dealer_name AS "dealerName", pharma_name AS "pharmaName", hospitals, prescription_amount AS "prescriptionAmount", threshold_met AS "thresholdMet",
+       received_rate_bp AS "receivedRateBp", received, dealer_rate_bp AS "dealerRateBp", payout, company_margin AS "companyMargin"
+     FROM confirmed_rows WHERE month = $1 ORDER BY position`,
+    [month],
+  );
+  // 예전 사본에 없는 칸은 비어 있다. 계산과 화면이 아는 「칸이 없음」으로 바꾼다
+  const known = rows.map((row) => Object.fromEntries(Object.entries(row).filter(([, value]) => value !== null)) as unknown as SettlementRow);
+  const snapshot: Settlement = { month, status: 'confirmed', confirmedAt: head.confirmedAt.toISOString(), rows: known };
+  checkSnapshot(month, snapshot);
+  return snapshot;
+}
+
+/** 줄을 먼저 넣는다. 머리를 넣으면 그 달이 잠겨 줄을 더할 수 없다 */
+export async function insertSnapshot(client: PoolClient, { month, confirmedAt, rows }: Settlement) {
+  await client.query(
+    `INSERT INTO confirmed_rows (month, position, dealer_id, dealer_name, pharma_name, hospitals, prescription_amount, threshold_met, received_rate_bp, received, dealer_rate_bp, payout, company_margin)
+     SELECT $1, position, "dealerId", "dealerName", "pharmaName", hospitals, "prescriptionAmount", "thresholdMet", "receivedRateBp", received, "dealerRateBp", payout, "companyMargin"
+     FROM jsonb_to_recordset($2) AS r (position integer, "dealerId" text, "dealerName" text, "pharmaName" text, hospitals text[], "prescriptionAmount" bigint, "thresholdMet" boolean,
+       "receivedRateBp" integer, received bigint, "dealerRateBp" integer, payout bigint, "companyMargin" bigint)`,
+    [month, JSON.stringify(rows.map((row, position) => ({ ...row, position })))],
+  );
+  await client.query('INSERT INTO confirmed_settlements (month, confirmed_at) VALUES ($1, $2)', [month, confirmedAt]);
 }

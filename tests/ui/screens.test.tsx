@@ -3,11 +3,11 @@ import { cleanup, render, screen, waitFor, within } from '@testing-library/react
 import userEvent from '@testing-library/user-event';
 import { useSyncExternalStore, type ComponentProps } from 'react';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { DashboardScreen } from '@/components/dashboard-screen';
-import { LoginScreen } from '@/components/login-screen';
-import { SettlementScreen } from '@/components/settlement-screen';
+import { DashboardScreen } from '@/components/dashboard/dashboard-screen';
+import { LoginScreen } from '@/components/login/login-screen';
+import { SettlementScreen } from '@/components/settlement/settlement-screen';
 import type { Role, View } from '@/lib/routes';
-import { api } from '@/lib/settlement-api';
+import { api } from '@/lib/api';
 import { won } from '@/views/format';
 import { getDashboard, getSettlement } from '../../src/server/api.ts';
 import { as, MONTH, smallData } from '../fixtures.ts';
@@ -45,11 +45,11 @@ let role: Role = 'owner';
 let asked: string[] = [];
 let broken = false;
 
-function answer(url: URL) {
+async function answer(url: URL) {
   const headers = as(role, role === 'dealer' ? 'd-x1' : undefined);
-  if (url.pathname.includes('/dashboard/')) return getDashboard({ month: MONTH, headers }, smallData);
+  if (url.pathname.includes('/dashboard/')) return await getDashboard({ month: MONTH, headers }, smallData);
   const p = url.searchParams;
-  return getSettlement({ month: MONTH, format: p.get('format'), dealer: p.getAll('dealer'), pharma: p.getAll('pharma'), met: p.get('met'), q: p.get('q'), headers }, smallData);
+  return await getSettlement({ month: MONTH, format: p.get('format'), dealer: p.getAll('dealer'), pharma: p.getAll('pharma'), met: p.get('met'), q: p.get('q'), headers }, smallData);
 }
 
 beforeEach(() => {
@@ -68,7 +68,7 @@ beforeEach(() => {
     asked.push(url.pathname + url.search);
     if (broken) throw new AxiosError('끊김');
     if (url.pathname === '/api/session') return { config, status: 401, statusText: '', headers: {}, data: { error: { message: '아이디나 비밀번호가 맞지 않습니다.' } } };
-    const { status, headers, body } = answer(url);
+    const { status, headers, body } = await answer(url);
     return { config, status, statusText: '', headers: { ...headers, 'x-viewer': role === 'dealer' ? 'dealer/d-x1' : role }, data: config.responseType === 'blob' ? new Blob([body]) : JSON.parse(body) };
   };
 });
@@ -86,16 +86,18 @@ const open = async (as: Role) => {
 };
 const text = () => document.body.textContent ?? '';
 /** 대표에게만 있고 이 역할의 응답에는 없는 금액과 이름. 화면에 나오면 샌 것이다 */
-function hiddenFrom(as: Role) {
+async function hiddenFrom(as: Role) {
   const all = smallData();
   const now = role;
-  const body = (r: Role) => {
+  const body = async (r: Role) => {
+    // 역할은 부르는 동안에만 바꾼다. 기다리는 사이 화면이 다른 역할로 묻지 않게 한다
     role = r;
-    return answer(new URL(`http://localhost/api/settlements/${MONTH}`)).body;
+    const asking = answer(new URL(`http://localhost/api/settlements/${MONTH}`));
+    role = now;
+    return (await asking).body;
   };
-  const mine = body(as);
-  const rows = JSON.parse(body('owner')).rows as Record<string, unknown>[];
-  role = now;
+  const mine = await body(as);
+  const rows = JSON.parse(await body('owner')).rows as Record<string, unknown>[];
   const amounts = rows.flatMap((r) => Object.values(r)).filter((v): v is number => typeof v === 'number' && v > 1000);
   const names = [...all.dealers.map((d) => d.name), ...all.prescriptions.map((p) => p.hospital)];
   return [...new Set([...amounts.filter((n) => !new RegExp(`\\b${n}\\b`).test(mine)).map((n) => won(n)), ...names.filter((n) => !mine.includes(n))])];
@@ -103,7 +105,7 @@ function hiddenFrom(as: Role) {
 
 test.each(roles)('정산 내역 화면: %s 에게 숨긴 금액과 이름이 없다(상세 창까지)', async (as) => {
   const user = await open(as);
-  const hidden = hiddenFrom(as);
+  const hidden = await hiddenFrom(as);
   if (as !== 'owner') expect(hidden.length).toBeGreaterThan(2);
   for (const value of hidden) expect(text()).not.toContain(value);
   await user.click(screen.getAllByRole('button', { name: /합계.*상세 보기/ })[0]!);
@@ -117,7 +119,7 @@ test.each(roles)('대시보드 화면: %s 에게 숨긴 금액과 이름이 없�
   // 응답이 그려진 뒤에 본다. 빈 화면에는 숨긴 값이 없는 것이 당연하다
   await waitFor(() => expect(text()).toMatch(/[1-9][\d,]*원/));
   await waitFor(() => expect(screen.getByRole('main').getAttribute('aria-busy')).toBe('false'));
-  const hidden = hiddenFrom(as);
+  const hidden = await hiddenFrom(as);
   if (as !== 'owner') expect(hidden.length).toBeGreaterThan(2);
   for (const value of hidden) expect(text()).not.toContain(value);
 });

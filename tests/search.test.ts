@@ -1,65 +1,57 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { GET } from '../src/app/api/settlements/[month]/route.ts';
 import { nextSort, sortRows, type Sort } from '../src/lib/sort.ts';
 import { getSettlement } from '../src/server/api.ts';
-import { issueToken } from '../src/server/session.ts';
-import { loadDataset } from '../src/server/store.ts';
+import { readSeed } from '../src/server/setup.ts';
 import { as } from './fixtures.ts';
 
 type Row = Record<string, unknown>;
 const MONTH = '2026-11';
-// 실제 자료 파일을 읽기만 한다
-const ask = (headers: ReturnType<typeof as>, q?: string, more: { format?: string; dealer?: string } = {}) => getSettlement({ month: MONTH, headers, q, ...more }, loadDataset);
-const rowsOf = (headers: ReturnType<typeof as>, q?: string): Row[] => JSON.parse(ask(headers, q).body).rows;
+const seed = readSeed();
+const ask = (headers: ReturnType<typeof as>, q?: string, more: { format?: string; dealer?: string } = {}) => getSettlement({ month: MONTH, headers, q, ...more }, () => seed);
+const rowsOf = async (headers: ReturnType<typeof as>, q?: string): Promise<Row[]> => JSON.parse((await ask(headers, q)).body).rows;
 
-test('검색: 딜러·제약사·거래처 이름으로 찾고, 합계·상세·CSV 가 모두 찾은 줄의 것이다', () => {
-  const all = rowsOf(as('owner'));
+test('검색: 딜러·제약사·거래처 이름으로 찾고, 합계·상세·CSV 가 모두 찾은 줄의 것이다', async () => {
+  const all = await rowsOf(as('owner'));
   for (const [q, hit] of [
     ['이영희', (r: Row) => r.dealerName === '이영희'],
     ['한빛', (r: Row) => r.pharmaName === '한빛제약'],
     ['대구팔공', (r: Row) => String(r.hospitals).includes('대구팔공')],
     ['  이영희   한빛 ', (r: Row) => r.dealerName === '이영희' && r.pharmaName === '한빛제약'],
   ] as const) {
-    const body = JSON.parse(ask(as('owner'), q).body);
+    const body = JSON.parse((await ask(as('owner'), q)).body);
     const want = all.filter(hit);
     assert.ok(want.length > 0 && want.length < all.length, q);
     assert.deepEqual(body.rows, want, q);
     for (const key of ['prescriptionAmount', 'received', 'payout', 'companyMargin']) assert.equal(body.totals[key], want.reduce((sum, r) => sum + Number(r[key]), 0), `${q} ${key}`);
     for (const p of body.total.panels) assert.equal(p.bars.reduce((sum: number, b: { amount: number }) => sum + b.amount, 0), p.total);
-    const csv = ask(as('owner'), q, { format: 'csv' }).body;
+    const csv = (await ask(as('owner'), q, { format: 'csv' })).body;
     for (const r of all) if (!want.some((w) => w.dealerId === r.dealerId)) assert.ok(!csv.includes(String(r.dealerName)), `${q} ${r.dealerName}`);
   }
 });
 
-test('검색: 빈 글자는 전체, 없는 글자와 특수 문자는 오류 없이 0건이다', () => {
-  for (const q of [undefined, '', '   ']) assert.equal(rowsOf(as('owner'), q).length, 25);
+test('검색: 빈 글자는 전체, 없는 글자와 특수 문자는 오류 없이 0건이다', async () => {
+  for (const q of [undefined, '', '   ']) assert.equal((await rowsOf(as('owner'), q)).length, 25);
   for (const q of ['없는이름', '.*', '(', '%', '\\', '"<script>"', 'x'.repeat(5000)]) {
-    const res = ask(as('owner'), q);
+    const res = await ask(as('owner'), q);
     assert.equal(res.status, 200);
     assert.deepEqual([JSON.parse(res.body).rows, JSON.parse(res.body).totals.payout], [[], 0], q.slice(0, 20));
   }
 });
 
-test('검색으로 못 보는 값을 알아낼 수 없다', () => {
+test('검색으로 못 보는 값을 알아낼 수 없다', async () => {
   // 보기 전용은 거래처를 못 본다. 실제로 있는 거래처를 넣어도 없는 글자와 답이 같다
-  const hospital = String((rowsOf(as('owner'))[0]?.hospitals as string[])[0]);
-  assert.ok(rowsOf(as('accountant'), hospital).length > 0);
-  assert.equal(ask(as('viewer'), hospital).body, ask(as('viewer'), '없는이름').body);
+  const hospital = String(((await rowsOf(as('owner')))[0]?.hospitals as string[])[0]);
+  assert.ok((await rowsOf(as('accountant'), hospital)).length > 0);
+  assert.equal((await ask(as('viewer'), hospital)).body, (await ask(as('viewer'), '없는이름')).body);
   // 금액과 수수료율로는 누구도 찾지 못한다
-  for (const q of ['4901600', '42%', '충족', 'd-02']) assert.equal(rowsOf(as('owner'), q).length, 0, q);
+  for (const q of ['4901600', '42%', '충족', 'd-02']) assert.equal((await rowsOf(as('owner'), q)).length, 0, q);
 });
 
-test('검색해도 딜러에게는 자기 줄만 나간다', () => {
-  const none = ask(as('dealer', 'd-02'), '없는이름').body;
-  for (const q of ['김민수', '박정호', '새봄파마']) assert.equal(ask(as('dealer', 'd-02'), q).body, none, q);
-  assert.deepEqual(rowsOf(as('dealer', 'd-02'), '한빛'), rowsOf(as('dealer', 'd-02')).filter((r) => r.pharmaName === '한빛제약'));
-});
-
-test('GET: 주소의 검색어를 넘기고 딜러 조건과 함께 쓴다', async () => {
-  const res = await GET(new Request(`http://localhost/api/settlements/${MONTH}?dealer=d-02&q=${encodeURIComponent('한빛')}`, { headers: { cookie: `settlement_session=${issueToken('owner')}` } }), { params: Promise.resolve({ month: MONTH }) });
-  const { rows } = await res.json();
-  assert.deepEqual(rows.map((r: Row) => [r.dealerId, r.pharmaName]), [['d-02', '한빛제약']]);
+test('검색해도 딜러에게는 자기 줄만 나간다', async () => {
+  const none = (await ask(as('dealer', 'd-02'), '없는이름')).body;
+  for (const q of ['김민수', '박정호', '새봄파마']) assert.equal((await ask(as('dealer', 'd-02'), q)).body, none, q);
+  assert.deepEqual(await rowsOf(as('dealer', 'd-02'), '한빛'), (await rowsOf(as('dealer', 'd-02'))).filter((r) => r.pharmaName === '한빛제약'));
 });
 
 test('소트: 칸을 누를 때마다 첫 방향 → 반대 방향 → 빠짐. 금액은 높은 것부터, 이름은 가나다부터다', () => {

@@ -1,13 +1,9 @@
-import { getDashboard, refuse } from '../../../../server/api.ts';
-import { accountFromCookie } from '../../../../server/session.ts';
-import { loadDataset } from '../../../../server/store.ts';
-
-const log = (line: string) => console.error(line);
+import { respond } from '../../../../server/answer.ts';
+import { getDashboard } from '../../../../server/api.ts';
+import { loadMonth } from '../../../../server/store.ts';
+import { headersOf } from '../../../../server/viewer.ts';
 
 export async function GET(request: Request, ctx: RouteContext<'/api/dashboard/[month]'>) {
   const { month } = await ctx.params;
-  const account = accountFromCookie(request.headers.get('cookie'));
-  // 보는 사람은 로그인한 계정만이 정한다
-  const out = account ? getDashboard({ month, headers: { 'x-role': account.role, 'x-dealer-id': account.dealerId } }, loadDataset, log) : refuse('login_required', log);
-  return new Response(out.body, { status: out.status, headers: out.headers });
+  return respond(request, (account, log) => getDashboard({ month, headers: headersOf(account) }, loadMonth, log));
 }

@@ -6,7 +6,10 @@ import { ACCOUNTS } from '../src/lib/accounts.ts';
 import { hrefOf, parsePath } from '../src/lib/routes.ts';
 import { issueToken } from '../src/server/session.ts';
 import { toCsv } from '../src/views/csv.ts';
+import { seededApp } from './db.ts';
 import { as, call, oneDealer, smallData } from './fixtures.ts';
+
+seededApp();
 
 // 일부러 이상하게 쓰는 사람을 흉내 낸다. 어떤 입력이든 정해진 문장으로 거절하고, 값이 새거나 서버가 멈추면 안 된다
 const ask = (month: string, query: string, id: string) =>
@@ -71,11 +74,11 @@ test('트롤: 쿠키를 여러 개 보내거나 꾸며도 계정이 바뀌지 �
   assert.deepEqual(await status(`a=1; xsettlement_session=owner; settlement_session=${good}; settlement_session=owner`), [200, 'dealer/d-02']);
 });
 
-test('트롤: 이름에 태그나 수식을 넣어도 CSV 는 글자로만 나간다', () => {
+test('트롤: 이름에 태그나 수식을 넣어도 CSV 는 글자로만 나간다', async () => {
   const data = oneDealer(2_000_000);
   for (const name of ['=cmd|calc!A1', '+1', '-1', '@SUM(A1)', '\t=1', '\r=1']) {
     data.dealers[0]!.name = name;
-    const body = call(data, as('owner'), 'csv').body;
+    const body = (await call(data, as('owner'), 'csv')).body;
     assert.ok(body.includes(`'${name}`), JSON.stringify(name));
   }
   assert.equal(typeof toCsv, 'function');
@@ -99,14 +102,14 @@ test('트롤: 이상한 주소는 없는 주소이거나 안전한 주소로 바
   assert.equal(hrefOf(parsePath(['dealer', 'd-99', '2026-11'])!), '/dealer/d-99/2026-11');
 });
 
-test('트롤: 자료가 비었거나 원본을 건드려도 확정 전 달은 안전하게 답한다', () => {
+test('트롤: 자료가 비었거나 원본을 건드려도 확정 전 달은 안전하게 답한다', async () => {
   const empty = { pharmas: [], dealers: [], prescriptions: [], confirmed: {} };
-  const body = JSON.parse(call(empty, as('owner')).body);
+  const body = JSON.parse((await call(empty, as('owner'))).body);
   assert.deepEqual([body.rows, body.status], [[], 'draft']);
   // 읽기만 해야 한다. 여러 번 불러도 원본이 그대로다
   const data = smallData();
   const before = JSON.stringify(data);
-  for (const role of ['owner', 'accountant', 'viewer']) call(data, as(role));
-  call(data, as('dealer', 'd-x2'), 'csv');
+  for (const role of ['owner', 'accountant', 'viewer']) await call(data, as(role));
+  await call(data, as('dealer', 'd-x2'), 'csv');
   assert.equal(JSON.stringify(data), before);
 });

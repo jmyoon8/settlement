@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
 import { AxiosHeaders, type InternalAxiosRequestConfig } from 'axios';
 import { login, logout, myName } from '../src/lib/session-api.ts';
-import { api, downloadSettlement, requestDashboard, requestSettlement } from '../src/lib/settlement-api.ts';
+import { api } from '../src/lib/api.ts';
+import { downloadSettlement, requestDashboard, requestSettlement } from '../src/lib/settlement-api.ts';
 import { dayText, monthText } from '../src/views/format.ts';
 
 const month = '2026-11';

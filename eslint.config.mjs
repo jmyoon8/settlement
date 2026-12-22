@@ -13,7 +13,7 @@ const eslintConfig = defineConfig([
   ...nextTs,
   {
     // .claude/rules/ui.md 의 색·간격 규칙. 글로만 두었더니 어겨서 린트로 잡는다
-    files: ["src/app/**/*.tsx", "src/components/**/*.tsx"],
+    files: ["src/app/**/*.tsx", "src/components/**/*.{ts,tsx}"],
     ignores: ["src/components/ui/**"],
     rules: {
       "no-restricted-syntax": [
@@ -36,12 +36,12 @@ const eslintConfig = defineConfig([
   },
   layer(
     ["src/domain/**"],
-    ["react", "react-dom", "next", "next/*", "node:*", "fs", "**/server/*", "**/views/*", "**/app/*", "**/components/*"],
-    "domain 은 순수 함수만 둡니다. 바깥 계층이나 파일 접근을 가져오지 마세요.",
+    ["react", "react-dom", "next", "next/*", "node:*", "fs", "pg", "**/server/*", "**/views/*", "**/app/*", "**/components/*"],
+    "domain 은 순수 함수만 둡니다. 바깥 계층이나 파일, DB 접근을 가져오지 마세요.",
   ),
   layer(
     ["src/views/**"],
-    ["react", "react-dom", "next", "next/*", "node:*", "fs", "**/server/*", "**/app/*", "**/components/*"],
+    ["react", "react-dom", "next", "next/*", "node:*", "fs", "pg", "**/server/*", "**/app/*", "**/components/*"],
     "views 는 가린 결과를 글자로 바꾸기만 합니다. domain 만 가져오세요.",
   ),
   layer(
@@ -51,7 +51,7 @@ const eslintConfig = defineConfig([
   ),
   layer(
     ["src/app/**/*.tsx", "src/app/view.ts", "src/lib/**", "src/components/**"],
-    ["**/server/*", "**/domain/*", "node:*"],
+    ["**/server/*", "**/domain/*", "node:*", "pg"],
     "화면은 정산 API 로만 자료를 받습니다. 가리기 전 값이 브라우저로 갈 수 있어 막습니다.",
   ),
   // Override default ignores of eslint-config-next.

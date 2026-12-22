@@ -14,7 +14,7 @@ const deny = (reason) => {
 // 명령 자리에서 그 파일을 실제로 바꿀 때만 막는다. 글이나 코드에 이름이 나온 것은 지나간다
 const writesConfirmed = new RegExp(String.raw`>\s*["']?[^\s"'>]*data[\\/]confirmed\.json|(?:${at}|\|\s*)(?:tee|rm|mv|cp|sed\s+-i|Set-Content|Out-File|Remove-Item)\s[^\n;|&]*data[\\/]confirmed\.json`, 'i');
 if (/\/data\/confirmed\.json$/i.test(file) || writesConfirmed.test(command))
-  deny('확정한 정산 사본은 손으로 바꾸지 않아요. 확정은 npm run confirm 으로만 하고, 꼭 바꿔야 하면 사용자에게 부탁하세요.');
+  deny('빈 DB 에 넣는 확정 사본의 원본이라 손으로 바꾸지 않아요. 확정은 npm run confirm 으로 DB 에 하고, 꼭 바꿔야 하면 사용자에게 부탁하세요.');
 if (/\/(package-lock\.json|next-env\.d\.ts)$/.test(file) || /\/(node_modules|\.next)\//.test(file))
   deny('도구가 만드는 파일이에요. 직접 고치지 말고 npm 이나 next 명령으로 바꾸세요.');
 if (new RegExp(`${at}git\\s+(?:push\\b[^\\n;|&]*(?:--force|\\s-f\\b)|reset\\s+[^\\n;|&]*--hard|clean\\s+-\\w*f)`).test(command))

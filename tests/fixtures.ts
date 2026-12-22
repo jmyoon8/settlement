@@ -1,4 +1,4 @@
-import type { ApiResponse } from '../src/server/api.ts';
+import type { ApiResponse } from '../src/server/answer.ts';
 import { getSettlement } from '../src/server/api.ts';
 import type { Dataset, Prescription } from '../src/domain/types.ts';
 
@@ -51,5 +51,5 @@ export const oneDealer = (...amounts: number[]): Dataset => ({
 
 export const as = (role: string, dealerId?: string) => ({ 'x-role': role, 'x-dealer-id': dealerId });
 
-export const call = (data: Dataset, headers: Record<string, string | undefined>, format?: string, month = MONTH, log: (line: string) => void = () => {}): ApiResponse =>
+export const call = (data: Dataset, headers: Record<string, string | undefined>, format?: string, month = MONTH, log: (line: string) => void = () => {}): Promise<ApiResponse> =>
   getSettlement({ month, format: format ?? null, headers }, () => data, log);
