@@ -59,17 +59,18 @@ export const respond = (request: Request, action: Action, make: (account: Accoun
     }),
   );
 
-/**
- * 쓰기 요청의 본문. 다른 사이트의 화면이 로그인한 사람의 쿠키로 보낸 것은 거절한다.
- * 브라우저가 붙이는 Origin 을 우리 주소와 견주고, 폼으로는 보낼 수 없는 JSON 만 받는다. Origin 이 없으면 브라우저가 아니다(curl).
- */
-export async function bodyOf(request: Request): Promise<unknown> {
-  const { headers, url } = request;
+/** 다른 사이트의 화면이 이 브라우저의 쿠키로 보낸 쓰기를 거절한다. 브라우저가 붙이는 Origin 을 우리 주소와 견준다. Origin 이 없으면 브라우저가 아니다(curl) */
+export function checkOrigin({ headers, url }: Request) {
   const origin = headers.get('origin');
   // 앞에 다른 서버를 두면 원래 주소는 x-forwarded-host 에 있다. 다른 사이트의 화면은 이 헤더를 붙이지 못한다
   const host = headers.get('x-forwarded-host') ?? headers.get('host') ?? new URL(url).host;
   if (origin !== null && (!URL.canParse(origin) || new URL(origin).host !== host)) throw new AppError('origin_invalid');
-  if (headers.get('content-type')?.split(';')[0]?.trim().toLowerCase() !== 'application/json') throw new AppError('json_required');
+}
+
+/** 쓰기 요청의 본문. 보낸 곳을 먼저 보고, 폼으로는 보낼 수 없는 JSON 만 받는다 */
+export async function bodyOf(request: Request): Promise<unknown> {
+  checkOrigin(request);
+  if (request.headers.get('content-type')?.split(';')[0]?.trim().toLowerCase() !== 'application/json') throw new AppError('json_required');
   return request.json().catch(() => {
     throw new AppError('body_invalid');
   });

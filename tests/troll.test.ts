@@ -54,7 +54,7 @@ test('트롤: 이상한 로그인 본문은 모두 401 이고 쿠키가 없다',
   const bodies = ['', '[]', '"owner"', '1', 'true', '{', '\u0000', '{"id":"__proto__","password":"x"}', '{"id":"constructor","password":"constructor"}', '{"id":" owner","password":"owner1234"}', '{"id":"OWNER","password":"owner1234"}',
     '{"id":"owner","password":"owner1234 "}', '{"id":{"$ne":null},"password":{"$ne":null}}', `{"id":"owner","password":"${'x'.repeat(1_000_000)}"}`, '{"id":"owner","password":"owner1234","id":"dealer1"}'];
   for (const body of bodies) {
-    const res = await POST(new Request('http://localhost/api/session', { method: 'POST', body }));
+    const res = await POST(new Request('http://localhost/api/session', { method: 'POST', headers: { 'content-type': 'application/json' }, body }));
     assert.equal(res.status, 401, body.slice(0, 60));
     assert.equal(res.headers.get('set-cookie'), null);
   }

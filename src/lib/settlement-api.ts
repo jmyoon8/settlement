@@ -28,6 +28,8 @@ export type Settlement = Head & {
   notification: string;
   /** 대표가 확정할 수 있는 달에만 있다. 확정할 때 그대로 돌려보낸다. 조건으로 줄인 목록에서도 그 달 전체의 것이다 */
   version?: string;
+  /** version 과 함께 있다. 확정하면 정산에 들지 못하는 미확인 처방의 건수이고, 이것도 그 달 전체의 것이다 */
+  unverifiedCount?: number;
 };
 export type Month = { month: string; status: 'draft' | 'confirmed' };
 export type Confirmed = { month: string; status: 'confirmed'; confirmedAt: string };

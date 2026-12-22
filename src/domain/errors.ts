@@ -29,6 +29,7 @@ export const ERRORS = {
   pair_invalid: { status: 400, message: '선택한 딜러와 제약사로는 처방을 저장할 수 없습니다. 딜러와 제약사를 확인해 주십시오.' },
   line_out_of_range: { status: 400, message: '같은 딜러와 제약사의 해당 월 처방 금액 합계가 처리 가능한 범위를 벗어납니다. 금액을 확인해 주십시오.' },
   month_future: { status: 400, message: '아직 시작하지 않은 월에는 처방을 등록할 수 없습니다.' },
+  month_too_early: { status: 400, message: '처방을 등록하기에 너무 이른 월입니다. 연도를 확인해 주십시오.' },
   prescription_unknown: { status: 404, message: '처방을 찾을 수 없습니다. 목록을 새로 불러와 주십시오.' },
   prescription_changed: { status: 409, message: '다른 사용자가 먼저 수정한 처방입니다. 최신 내용을 확인한 뒤 다시 시도해 주십시오.' },
   prescription_duplicate: { status: 409, message: '이미 등록된 처방입니다. 목록에서 확인해 주십시오.' },

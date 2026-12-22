@@ -17,6 +17,7 @@ type Entry = Draft & { id: string; version: number };
 type Target = { requestId: string } | { id: string; version: number };
 
 const COLUMNS = 'id, dealer_id AS "dealerId", pharma_id AS "pharmaId", hospital, amount, verified, version';
+const FIRST_MONTH = '2000-01';
 const HOSPITAL_LENGTH = 100;
 const MAX_VERSION = 2 ** 31 - 1;
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
@@ -43,7 +44,8 @@ export async function postPrescription(month: string, body: unknown, account: Ac
   if (!isMonth(month)) throw new AppError('month_invalid');
   const { requestId, ...draft } = readDraft(body, 'requestId');
   if (typeof requestId !== 'string' || !UUID.test(requestId)) throw new AppError('body_invalid');
-  // 지우는 기능이 없고 첫 화면은 가장 최근 달이다. 해를 잘못 적은 처방 하나가 모두의 첫 화면을 바꾸지 않게 한다
+  // 지우는 기능이 없고 첫 화면은 가장 최근 달이다. 해를 잘못 적은 처방 하나가 모두의 첫 화면과 달 목록을 바꾸지 않게 한다
+  if (month < FIRST_MONTH) throw new AppError('month_too_early');
   if (month > monthAt(now)) throw new AppError('month_future');
   return json(account, { prescription: await savePrescription(month, draft, { requestId }, pool) }, 201);
 }
@@ -87,14 +89,18 @@ export function savePrescription(month: string, draft: Draft, target: Target, po
     }
     const data = await readMonth(client, month);
     const id = 'id' in target ? target.id : randomUUID();
-    if ('id' in target && !data.confirmed[month] && !data.prescriptions.some((p) => p.id === id)) throw new AppError('prescription_unknown');
+    // 짝을 보기 전에 판을 먼저 견준다. 나중에 견주면 틀린 판으로 짝만 바꿔 보내, 저장하지 않고도 거래하는 짝을 알아낸다
+    if ('id' in target && !data.confirmed[month]) {
+      if (!data.prescriptions.some((p) => p.id === id)) throw new AppError('prescription_unknown');
+      const { rows } = await client.query<{ version: number }>('SELECT version FROM prescriptions WHERE id = $1', [id]);
+      if (rows[0]?.version !== target.version) throw new AppError('prescription_changed');
+    }
     putPrescription(data, { ...draft, id, month });
     const values = [id, draft.dealerId, draft.pharmaId, draft.hospital, draft.amount, draft.verified];
     const { rows } =
       'id' in target
-        ? await client.query<Entry>(`UPDATE prescriptions SET dealer_id = $2, pharma_id = $3, hospital = $4, amount = $5, verified = $6 WHERE id = $1 AND version = $7 RETURNING ${COLUMNS}`, [...values, target.version])
+        ? await client.query<Entry>(`UPDATE prescriptions SET dealer_id = $2, pharma_id = $3, hospital = $4, amount = $5, verified = $6 WHERE id = $1 RETURNING ${COLUMNS}`, values)
         : await client.query<Entry>(`INSERT INTO prescriptions (id, dealer_id, pharma_id, hospital, amount, verified, month, request_id) VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING ${COLUMNS}`, [...values, month, target.requestId]);
-    if (!rows[0]) throw new AppError('prescription_changed');
-    return rows[0];
+    return rows[0]!;
   });
 }

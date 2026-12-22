@@ -11,7 +11,8 @@ import { accountOf, cookieOf as strangerOf } from './fixtures.ts';
 
 seededApp();
 
-const login = (body: unknown) => POST(new Request('http://localhost/api/session', { method: 'POST', body: typeof body === 'string' ? body : JSON.stringify(body) }));
+const login = (body: unknown, headers: Record<string, string> = {}) =>
+  POST(new Request('http://localhost/api/session', { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: typeof body === 'string' ? body : JSON.stringify(body) }));
 const settlement = (headers: Record<string, string>, query = '') =>
   GET(new Request(`http://localhost/api/settlements/2026-11${query}`, { headers }), { params: Promise.resolve({ month: '2026-11' }) });
 const quiet = (t: { mock: typeof test.mock }) => t.mock.method(console, 'error', () => {});
@@ -23,8 +24,8 @@ const tokensOf = (cookie: string) => {
   const [access, refresh] = cookie.split('; ').map((c) => c.split('=')[1]!) as [string, string];
   return { access, refresh };
 };
-const refresh = (cookie: string) => REFRESH(new Request('http://localhost/api/session/refresh', { method: 'POST', headers: { cookie } }));
-const logout = (cookie: string) => DELETE(new Request('http://localhost/api/session', { method: 'DELETE', headers: { cookie } }));
+const refresh = (cookie: string, headers: Record<string, string> = {}) => REFRESH(new Request('http://localhost/api/session/refresh', { method: 'POST', headers: { cookie, ...headers } }));
+const logout = (cookie: string, headers: Record<string, string> = {}) => DELETE(new Request('http://localhost/api/session', { method: 'DELETE', headers: { cookie, ...headers } }));
 /** 로그인해야 하는 API 모두: 정산(JSON·CSV), 대시보드, 내 이름 */
 const statuses = async (cookie: string) => {
   const dashboard = DASHBOARD(new Request('http://localhost/api/dashboard/2026-11', { headers: { cookie } }), { params: Promise.resolve({ month: '2026-11' }) });
@@ -77,6 +78,41 @@ test('로그인: 틀린 비밀번호·없는 계정·깨진 요청은 같은 문
     assert.equal(res.headers.get('set-cookie'), null);
     assert.deepEqual(await res.json(), { error: { code: 'login_failed', message: '아이디 또는 비밀번호가 올바르지 않습니다.' } });
   }
+});
+
+test('로그인: 비밀번호가 맞아도 다른 사이트에서 보냈거나 JSON 이 아니면 거절하고 쿠키를 주지 않는다', async (t) => {
+  quiet(t);
+  const right = { id: 'owner', password: 'owner1234' };
+  for (const [headers, status, code] of [
+    [{ origin: 'http://evil.example.com' }, 403, 'origin_invalid'],
+    [{ origin: 'http://localhost:9999' }, 403, 'origin_invalid'],
+    [{ origin: 'null' }, 403, 'origin_invalid'],
+    [{ 'content-type': 'application/x-www-form-urlencoded' }, 415, 'json_required'],
+    [{ 'content-type': 'text/plain' }, 415, 'json_required'],
+  ] as [Record<string, string>, number, string][]) {
+    const res = await login(right, headers);
+    assert.deepEqual([res.status, (await res.json()).error.code, res.headers.getSetCookie()], [status, code, []], JSON.stringify(headers));
+  }
+  assert.equal((await login(right, { origin: 'http://localhost', 'content-type': 'application/json; charset=utf-8' })).status, 200);
+});
+
+test('로그아웃과 갱신: 다른 사이트에서 보낸 것은 거절하고, 로그인과 쿠키는 그대로다', async (t) => {
+  quiet(t);
+  const cookie = await cookieOf('owner', 'owner1234');
+  const tokens = async () => (await appPool().query('SELECT count(*)::int AS n FROM refresh_tokens')).rows[0].n;
+  const before = await tokens();
+  for (const origin of ['http://evil.example.com', 'http://localhost:9999', 'null'])
+    // 끝난 로그인이어도 쿠키를 지우지 않는다
+    for (const [send, from] of [[logout, cookie], [refresh, cookie], [refresh, 'settlement_refresh=x']] as const) {
+      const res = await send(from, { origin });
+      assert.deepEqual([res.status, (await res.json()).error.code, res.headers.getSetCookie()], [403, 'origin_invalid', []], origin);
+    }
+  assert.equal(await tokens(), before);
+  assert.deepEqual(await statuses(cookie), OPEN);
+  // 우리 화면에서 보낸 것은 된다
+  assert.equal((await refresh(cookie, { origin: 'http://localhost' })).status, 204);
+  assert.equal((await logout(cookie, { origin: 'http://localhost' })).status, 204);
+  assert.deepEqual(await statuses(cookie), SHUT);
 });
 
 test('정산 API: 로그인하지 않으면 역할 헤더를 보내도 거절한다', async (t) => {

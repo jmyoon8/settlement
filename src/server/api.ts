@@ -33,9 +33,9 @@ export function getSettlement(req: ApiRequest, load: Load, log = silent): Promis
     if (format !== 'json' && format !== 'csv') throw new AppError('format_invalid');
     const { view, whole, dealers, whose, data } = await see(req, load);
     if (format === 'json') {
-      // 확정할 수 있는 사람에게만, 지금 확정할 수 있는 달일 때만 준다. 조건으로 줄인 목록에서도 그 달 전체의 판이다
-      const version = can(view.role, 'confirmMonth') && whole.status === 'draft' && whole.rows.length > 0 && { version: monthVersion(data) };
-      return { status: 200, headers: { ...jsonHeaders, ...whose }, body: JSON.stringify({ ...viewJson(view, dealers.length === 1, whole), ...version }) };
+      // 확정할 수 있는 사람에게만, 지금 확정할 수 있는 달일 때만 준다. 조건으로 줄인 목록에서도 그 달 전체의 판과 미확인 처방의 건수다
+      const confirming = can(view.role, 'confirmMonth') && whole.status === 'draft' && whole.rows.length > 0 && { version: monthVersion(data), unverifiedCount: data.prescriptions.filter((p) => p.month === view.month && !p.verified).length };
+      return { status: 200, headers: { ...jsonHeaders, ...whose }, body: JSON.stringify({ ...viewJson(view, dealers.length === 1, whole), ...confirming }) };
     }
     return {
       status: 200,

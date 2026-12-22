@@ -200,6 +200,18 @@ test('넣기: 아직 오지 않은 달은 거절한다. 달은 한국 날짜로 
   await appPool().query("DELETE FROM prescriptions WHERE month = '2027-01'");
 });
 
+test('넣기: 2000년 1월보다 이른 달은 거절한다. 해를 잘못 적은 처방이 지울 수 없는 달을 만들지 않는다', async (t) => {
+  quiet(t);
+  for (const month of ['0000-01', '1026-11', '1999-12']) {
+    // 거절되지 않으면 다음 시험에 남지 않게 지운다
+    t.after(() => appPool().query('DELETE FROM prescriptions WHERE month = $1', [month]));
+    await refused(await post('prescriber', entry(), month), 'month_too_early', month);
+    assert.equal(await count(month), 0);
+  }
+  t.after(() => appPool().query("DELETE FROM prescriptions WHERE month = '2000-01'"));
+  assert.equal((await post('prescriber', entry(), '2000-01')).status, 201);
+});
+
 test('넣기: 정산 한 줄의 합이 상한을 넘게 하면 거절해, 그 달의 정산이 멈추지 않는다', async (t) => {
   quiet(t);
   assert.equal((await post('prescriber', entry({ amount: 100_000_000_000 }))).status, 201);
@@ -243,6 +255,22 @@ test('고치기: 판이 하나씩 오르고, 옛 판을 보고 고친 사람은 
   await refused(await change({ amount: 6 }, 3), 'prescription_changed');
 });
 
+test('고치기: 옛 판이거나 확정한 달이면 어떤 짝을 보내도 답이 같다. 자료를 바꾸지 않고 거래하는 짝을 알아낼 수 없다', async (t) => {
+  quiet(t);
+  const { prescription } = await (await post('prescriber', entry())).json();
+  const { dealers, pharmas } = await (await list('prescriber')).json();
+  const pairs = [...dealers, { id: 'd-99' }].flatMap((d: { id: string }) => [...pharmas, { id: 'ph-x' }].map((p: { id: string }) => ({ dealerId: d.id, pharmaId: p.id })));
+  assert.equal(pairs.length, 77);
+  for (const pair of pairs)
+    for (const over of [pair, { ...pair, amount: 100_000_000_000 }]) {
+      await refused(await put('prescriber', prescription.id, { ...fields(over), version: 2 }), 'prescription_changed', JSON.stringify(over));
+      await refused(await put('prescriber', 'rx-1001', { ...fields(over), version: 1 }, '2026-10'), 'month_confirmed', JSON.stringify(over));
+      await refused(await put('prescriber', 'x', { ...fields(over), version: 1 }), 'prescription_unknown', JSON.stringify(over));
+      await refused(await post('prescriber', entry(over), '2026-10'), 'month_confirmed', JSON.stringify(over));
+    }
+  assert.deepEqual((await (await list('prescriber')).json()).prescriptions, [prescription]);
+});
+
 test('처방 담당의 응답, 오류 글, 헤더 어디에도 숨긴 값이 없다', async (t) => {
   quiet(t);
   const id = (await (await post('prescriber', entry({ amount: 3_000_001 }))).json()).prescription.id;
@@ -264,6 +292,37 @@ test('처방 담당의 응답, 오류 글, 헤더 어디에도 숨긴 값이 없
   for (const secret of [4500, 3000, 10_000_000, 8_000_000, 15_300_173, 10_398_573, 4_901_600, 1_349_999, 909_308, 440_691, 1_350_000, 900_000, 450_000]) assert.ok(!numbers.has(String(secret)), String(secret));
 });
 
+test('미확인 건수: 확정할 수 있는 달의 대표에게만, 조건과 상관없이 그 달 전체의 것을 준다', async () => {
+  // 다른 역할의 답은 미확인 처방이 들어오기 전과 한 글자도 다르지 않아야 한다
+  const others = async () => {
+    const all = [];
+    for (const id of ['accountant', 'viewer', 'dealer1', 'dealer2']) for (const query of ['', '?format=csv', '?q=%EC%83%88%EA%B8%B8']) all.push(await settlement(id, DEC, query));
+    for (const id of ['owner', 'accountant', 'viewer', 'dealer1']) all.push(await dashboard(id));
+    all.push(await settlement('owner', DEC, '?format=csv'));
+    return Promise.all(all.map(async (res) => [res.status, [...res.headers], await res.text()]));
+  };
+  const owner = async (query = '', month = DEC) => (await settlement('owner', month, query)).json();
+  await post('prescriber', entry());
+  const [first, before] = [await owner(), await others()];
+  assert.equal(first.unverifiedCount, 0);
+  await post('prescriber', entry({ verified: false, amount: 0 }));
+  await post('prescriber', entry({ verified: false, dealerId: 'd-02' }));
+  const next = await owner();
+  assert.equal(next.unverifiedCount, 2);
+  // 미확인 처방만 더해져도 대표가 본 것은 옛것이 된다
+  assert.notEqual(next.version, first.version);
+  assert.deepEqual({ ...next, version: '', unverifiedCount: 0 }, { ...first, version: '' });
+  for (const query of ['?dealer=d-01', '?q=%EC%97%86%EB%8A%94%EA%B3%B3', '?met=yes', '?pharma=x']) {
+    const { version, unverifiedCount } = await owner(query);
+    assert.deepEqual([version, unverifiedCount], [next.version, 2], query);
+  }
+  assert.deepEqual(await others(), before);
+  assert.ok(!JSON.stringify(before).includes('nverified'));
+  // 예시 자료의 11월은 미확인이 2건이다. 확정한 달에는 확정할 것이 없어 싣지 않는다
+  assert.equal((await owner('', MONTH)).unverifiedCount, 2);
+  assert.ok(!('unverifiedCount' in (await owner('', '2026-10'))));
+});
+
 test('첫 화면: 가장 최근 달로 보낸다. 처방 담당은 자기 화면으로, 로그인하지 않았으면 로그인 화면으로 간다', async () => {
   const home = async (id: string | null) => {
     const res = await HOME(await request(id, 'GET', '/api/home'));
@@ -273,7 +332,7 @@ test('첫 화면: 가장 최근 달로 보낸다. 처방 담당은 자기 화면
   assert.deepEqual(await Promise.all(['owner', 'dealer2', 'prescriber', null].map(home)), ['/owner/dashboard/2026-11', '/dealer/dashboard/d-02/2026-11', '/prescriber/2026-11', '/login']);
   await post('prescriber', entry());
   assert.equal(await home('owner'), '/owner/dashboard/2026-12');
-  const login = async (id: string) => (await LOGIN(new Request('http://localhost/api/session', { method: 'POST', body: JSON.stringify({ id, password: ACCOUNTS.find((a) => a.id === id)!.password }) }))).json();
+  const login = async (id: string) => (await LOGIN(new Request('http://localhost/api/session', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id, password: ACCOUNTS.find((a) => a.id === id)!.password }) }))).json();
   assert.deepEqual([await login('prescriber'), await login('viewer')], [{ home: '/prescriber/2026-12' }, { home: '/viewer/dashboard/2026-12' }]);
 });
 
@@ -282,7 +341,7 @@ test('첫 화면: DB 가 비었으면 이번 달로 로그인된다. DB 가 안 
   const empty = await openDb();
   t.after(empty.drop);
   const real = appPool();
-  const login = () => LOGIN(new Request('http://localhost/api/session', { method: 'POST', body: JSON.stringify({ id: 'owner', password: 'owner1234' }) }));
+  const login = () => LOGIN(new Request('http://localhost/api/session', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: 'owner', password: 'owner1234' }) }));
   const cookie = await loginCookie('owner');
   const home = async () => (await HOME(new Request('http://localhost/api/home', { headers: { cookie } }))).headers.get('location');
   const connect = t.mock.method(real, 'connect', () => empty.pool.connect());

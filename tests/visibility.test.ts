@@ -54,8 +54,8 @@ for (const [role, want] of roles) {
     const body = JSON.parse(res.body);
     assert.equal(res.status, 200);
     assert.deepEqual(res.headers, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-viewer': who(want.headers) });
-    // 확정할 때 쓰는 판은 대표에게만 있다
-    assert.deepEqual(Object.keys(body), ['month', 'status', 'role', 'focus', 'columns', 'rows', 'totals', 'total', 'options', 'notification', ...(role === 'owner' ? ['version'] : [])]);
+    // 확정할 때 쓰는 판과 미확인 건수는 대표에게만 있다
+    assert.deepEqual(Object.keys(body), ['month', 'status', 'role', 'focus', 'columns', 'rows', 'totals', 'total', 'options', 'notification', ...(role === 'owner' ? ['version', 'unverifiedCount'] : [])]);
     assert.deepEqual(body.columns, want.fields.map((key, i) => ({ key, label: want.labels[i] })));
     assert.equal(body.rows.length, role === 'dealer' ? 2 : 3);
     for (const row of body.rows) assert.deepEqual(Object.keys(row), [...want.fields, 'basis', 'steps']);
