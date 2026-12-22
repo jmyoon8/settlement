@@ -53,7 +53,7 @@ const live = async (id: string | null, month = MONTH, query = '', extra: Record<
 test('대시보드 API: 로그인하지 않으면 거절하고, 계정마다 자기 것만 받는다', async (t) => {
   t.mock.method(console, 'error', () => {});
   assert.equal((await live(null)).status, 401);
-  for (const { id, role, dealerId } of ACCOUNTS) {
+  for (const { id, role, dealerId } of ACCOUNTS.filter((a) => a.role !== 'prescriber')) {
     const res = await live(id);
     const body: Dashboard = await res.json();
     assert.deepEqual([res.status, body.role, res.headers.get('x-viewer')], [200, role, dealerId ? `dealer/${dealerId}` : role], id);

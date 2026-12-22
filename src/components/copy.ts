@@ -7,7 +7,8 @@ import { dayText } from '@/views/format';
 // 문체: 제목·이름표·버튼은 명사로 끝내고, 문장은 「합니다」체로 쓴다. 정산을 처음 보는 사람도 아는 낱말만 쓴다(당월·절사·수령액 같은 말 대신 해당 월·버립니다·받을 금액).
 
 /** 탭마다 제목은 하나, 설명은 역할마다 이 화면에서 확인할 것 하나. 대시보드는 「얼마」, 정산 내역은 「근거」 */
-export const PAGE: Record<'dashboard' | 'list', { title: string; desc: Record<Role, string> }> = {
+export const PAGE: Record<'dashboard' | 'list' | 'dealers', { title: string; desc: Record<Role, string> }> = {
+  dealers: { title: '딜러', desc: { owner: '딜러별 정산과 계약을 확인합니다.', accountant: '딜러별 정산을 확인합니다.', viewer: '딜러별 지급 내역을 확인합니다.', dealer: '' } },
   dashboard: {
     title: '대시보드',
     desc: {
@@ -77,6 +78,10 @@ export const COPY = {
   sort: { label: '정렬', note: '누른 차례대로 정렬합니다', name: (c: string) => `${c} 가나다순`, nameDesc: (c: string) => `${c} 가나다 역순`, high: (c: string) => `${c} 높은 순`, low: (c: string) => `${c} 낮은 순` },
   filter: { title: '필터', dealer: '딜러', pharma: '제약사', met: '지급 기준', reset: '초기화', apply: '적용', on: '적용한 조건' },
   pager: { label: '목록 위치 이동', prev: '이전 위치', next: '다음 위치', page: (n: number) => `${n}페이지`, range: (from: number, to: number) => `${from}–${to}번째` },
+  columns: {
+    label: '칸 너비 조절', name: (c: string) => `${c} 칸 너비`, reset: '기본 너비', resetHint: '모든 칸을 기본 너비로 되돌립니다',
+    hint: '좌우로 끌면 칸 너비가 바뀝니다. 두 번 누르면 기본 너비로 돌아갑니다.',
+  },
   detail: '상세 보기',
   basis: '계산 근거',
   totalBasis: '합계 근거',
@@ -90,4 +95,24 @@ export const COPY = {
   error: '정산을 불러오지 못했습니다. 잠시 후 다시 시도해 주십시오.',
   retry: '다시 시도',
   downloadError: '파일을 내려받지 못했습니다. 잠시 후 다시 시도해 주십시오.',
+  /** 한 달 확정. 되돌릴 수 없어서 무엇이 굳는지를 단추 앞에 모두 적는다 */
+  confirm: {
+    button: '정산 확정', busy: '확정하는 중', cancel: '취소', close: '닫기', recheck: '다시 확인',
+    title: (month: string) => `${month} 정산 확정`,
+    desc: '해당 월 전체를 확정합니다. 금액을 확인해 주십시오.',
+    whole: '검색이나 필터와 상관없이 해당 월 전체를 확정합니다. 금액을 확인해 주십시오.',
+    count: '정산 건수',
+    forever: '확정은 되돌릴 수 없습니다.',
+    locked: (month: string) => `확정하면 ${month}의 처방을 넣거나 고칠 수 없습니다.`,
+    unverified: (n: number) => `미확인 처방 ${n}건이 있습니다`,
+    left: '지금 확정하면 이 처방은 정산에서 빠지고, 나중에 더할 수 없습니다.',
+    agree: (n: number) => `미확인 처방 ${n}건을 빼고 확정합니다`,
+    changed: '확인하는 사이에 정산 자료가 변경되었습니다. 새 금액을 확인한 뒤 다시 확정해 주십시오.',
+    lost: '아직 확정되지 않았습니다. 금액을 확인한 뒤 다시 시도해 주십시오.',
+    unsure: '확정되었는지 확인하지 못했습니다. 연결 상태를 확인한 뒤 「다시 확인」을 눌러 주십시오.',
+    done: { title: '정산 확정 완료', desc: (month: string) => `${month} 정산을 확정했습니다. 금액이 더 이상 변경되지 않습니다.` },
+    found: { title: '정산 확정 완료', desc: (month: string) => `응답이 끊겨 다시 확인했습니다. ${month} 정산은 확정되었습니다.` },
+    already: { title: '이미 확정된 달', desc: (month: string) => `${month} 정산은 이미 확정되어 있습니다. 목록에서 확정된 금액을 확인해 주십시오.` },
+    empty: { title: '확정할 정산 없음', desc: (month: string) => `${month}에 정산할 처방이 없어 확정할 수 없습니다.` },
+  },
 };

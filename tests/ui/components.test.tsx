@@ -5,7 +5,7 @@ import userEvent from '@testing-library/user-event';
 import { useState, type ComponentProps } from 'react';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { Brand } from '@/components/common/brand';
-import { Filters } from '@/components/common/filter-bar';
+import { MonthPicker } from '@/components/common/month-picker';
 import { LinkPending } from '@/components/common/link-pending';
 import { LoadError, LoadStatus } from '@/components/common/load-state';
 import { Money } from '@/components/common/money';
@@ -16,9 +16,9 @@ import { AppHeader } from '@/components/layout/app-header';
 import { NoticeBox } from '@/components/layout/notice-box';
 import { LoginScreen } from '@/components/login/login-screen';
 import { FilterDialog } from '@/components/settlement/filter-dialog';
-import { Clip, Hint } from '@/components/settlement/hint';
-import { Pager } from '@/components/settlement/pager';
-import { SearchBox } from '@/components/settlement/search-box';
+import { Clip, Hint } from '@/components/common/hint';
+import { Pager } from '@/components/common/pager';
+import { SearchBox } from '@/components/common/search-box';
 import { SettlementCards } from '@/components/settlement/settlement-cards';
 import { SettlementTable } from '@/components/settlement/settlement-table';
 import { ACCOUNTS } from '@/lib/accounts';
@@ -58,6 +58,7 @@ function serve(role: Role, fail = false) {
     const viewer = { 'x-viewer': role === 'dealer' ? 'dealer/d-x1' : role };
     if (fail) return { config, status: 500, statusText: '', headers: viewer, data: {} };
     if (url.includes('/api/session')) return { config, status: 200, statusText: '', headers: viewer, data: { name: '홍길동', home: '/' } };
+    if (url.includes('/api/months')) return { config, status: 200, statusText: '', headers: viewer, data: { months: [{ month: MONTH, status: 'draft' }, { month: '2026-10', status: 'confirmed' }] } };
     const res = await getDashboard({ month: /\d{4}-\d{2}/.exec(url)?.[0] ?? '', headers: as(role, dealerOf(role)) }, smallData);
     return { config, status: res.status, statusText: '', headers: viewer, data: JSON.parse(res.body) };
   };
@@ -125,12 +126,12 @@ test('이름표: 파비콘과 같은 그림이다', () => {
   expect(icon).toContain(`d="${shape}"`);
 });
 
-test('로그인 화면: 계정 13개가 모두 있고, 누르면 그 계정으로 로그인한다', async () => {
+test('로그인 화면: 계정 14개가 모두 있고, 누르면 그 계정으로 로그인한다', async () => {
   vi.spyOn(console, 'error').mockImplementation(() => {});
   render(<LoginScreen />);
   const buttons = screen.getAllByRole('listitem');
   expect(buttons.length).toBe(ACCOUNTS.length);
-  expect(ACCOUNTS.length).toBe(13);
+  expect(ACCOUNTS.length).toBe(14);
   // 첫 계정이 아닌 것을 눌러, 늘 같은 계정을 보내는 잘못도 잡는다
   await userEvent.click(within(buttons[4]!).getByRole('button'));
   expect(calls).toEqual(['post /api/session']);
@@ -139,8 +140,9 @@ test('로그인 화면: 계정 13개가 모두 있고, 누르면 그 계정으�
 });
 
 test('달 고르기: 조건을 들고 옮기고, 자료가 없는 달과 끝 달은 갈 수 없다', async () => {
-  render(<Filters view={owner} search="q=abc" />);
-  expect(screen.getByRole('link', { name: '이전 달' }).getAttribute('href')).toBe('/owner/2026-10?q=abc');
+  render(<MonthPicker view={owner} search="q=abc" />);
+  expect((await screen.findByRole('link', { name: '이전 달' })).getAttribute('href')).toBe('/owner/2026-10?q=abc');
+  expect(calls).toEqual(['get /api/months']);
   expect(screen.getByRole('link', { name: '다음 달 없음' }).getAttribute('aria-disabled')).toBe('true');
   await userEvent.click(screen.getByRole('button', { name: /달 고르기/ }));
   expect((await screen.findByRole('link', { name: '10월' })).getAttribute('href')).toBe('/owner/2026-10?q=abc');
@@ -268,7 +270,7 @@ test('낱말 설명: 설명이 있으면 읽어 주고, 없으면 글자만 둔�
 const table = async (role: Role, over: { sort?: Sort[]; found?: boolean } = {}) => {
   const data = await settlement(role);
   const on = { onSort: vi.fn(), onDetail: vi.fn(), onTotal: vi.fn() };
-  render(<SettlementTable columns={data.columns} rows={data.rows} totals={data.totals} focus={data.focus} showDealer={role !== 'dealer'} found={over.found ?? false} sort={over.sort ?? []} {...on} />);
+  render(<SettlementTable widthKey="columns" columns={data.columns} rows={data.rows} totals={data.totals} focus={data.focus} showDealer={role !== 'dealer'} found={over.found ?? false} sort={over.sort ?? []} {...on} />);
   return { data, ...on };
 };
 

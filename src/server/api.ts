@@ -1,5 +1,5 @@
 import { AppError } from '../domain/errors.ts';
-import { project, type SettlementView } from '../domain/policy.ts';
+import { can, project, type SettlementView } from '../domain/policy.ts';
 import { isMonth } from '../domain/settle.ts';
 import type { Dataset } from '../domain/types.ts';
 import type { Account } from '../lib/accounts.ts';
@@ -8,9 +8,9 @@ import { toCsv } from '../views/csv.ts';
 import { fieldLabel } from '../views/format.ts';
 import { notificationText } from '../views/notify.ts';
 import { dashboardOf, focusOf, totalOf } from '../views/summary.ts';
-import { answer, jsonHeaders, type ApiResponse, type Log } from './answer.ts';
+import { answer, fieldsOf, json, jsonHeaders, type ApiResponse, type Log } from './answer.ts';
 import { isFiltered, listOf, narrow, type Conditions } from './narrow.ts';
-import { settleOnce } from './store.ts';
+import { confirm, monthVersion, settleOnce } from './store.ts';
 import { checkDealer, viewerOf, whoseHeader, type ViewerHeaders } from './viewer.ts';
 
 export interface ApiRequest extends Conditions {
@@ -31,8 +31,12 @@ export function getSettlement(req: ApiRequest, load: Load, log = silent): Promis
   return answer(log, async () => {
     const format = req.format ?? 'json';
     if (format !== 'json' && format !== 'csv') throw new AppError('format_invalid');
-    const { view, whole, dealers, whose } = await see(req, load);
-    if (format === 'json') return { status: 200, headers: { ...jsonHeaders, ...whose }, body: JSON.stringify(viewJson(view, dealers.length === 1, whole)) };
+    const { view, whole, dealers, whose, data } = await see(req, load);
+    if (format === 'json') {
+      // 확정할 수 있는 사람에게만, 지금 확정할 수 있는 달일 때만 준다. 조건으로 줄인 목록에서도 그 달 전체의 판과 미확인 처방의 건수다
+      const confirming = can(view.role, 'confirmMonth') && whole.status === 'draft' && whole.rows.length > 0 && { version: monthVersion(data), unverifiedCount: data.prescriptions.filter((p) => p.month === view.month && !p.verified).length };
+      return { status: 200, headers: { ...jsonHeaders, ...whose }, body: JSON.stringify({ ...viewJson(view, dealers.length === 1, whole), ...confirming }) };
+    }
     return {
       status: 200,
       headers: {
@@ -54,6 +58,14 @@ export function getDashboard({ month, headers }: Pick<ApiRequest, 'month' | 'hea
   });
 }
 
+/** `POST /api/settlements/:month/confirm` — 화면에서 본 자료 그대로일 때만 그 달을 확정한다. 되돌리는 기능은 없다 */
+export async function postConfirm(month: string, body: unknown, account: Account, now = new Date()): Promise<ApiResponse> {
+  const { version } = fieldsOf(body, ['version']);
+  if (typeof version !== 'string' || !version) throw new AppError('body_invalid');
+  await confirm(month, now, undefined, version);
+  return json(account, { month, status: 'confirmed', confirmedAt: now.toISOString() });
+}
+
 /** `GET /api/session` — 화면 위쪽에 보일 내 이름. 딜러는 명단의 자기 이름만 받는다 */
 export function getMe({ role, dealerId, name }: Pick<Account, 'role' | 'dealerId' | 'name'>, nameOf: (dealerId: string) => Promise<string | undefined>, log = silent): Promise<ApiResponse> {
   return answer(log, async () => ({
@@ -71,18 +83,18 @@ async function see(req: ApiRequest, load: Load) {
   const dealers = viewer.role === 'dealer' ? [] : listOf(req.dealer);
   for (const id of dealers) checkDealer(id, data, req.month);
   const settlement = settleOnce(data, req.month);
-  return { view: project(narrow(settlement, viewer.role, dealers, req), viewer), whole: project(settlement, viewer), dealers, whose: whoseHeader(viewer) };
+  return { view: project(narrow(settlement, viewer.role, dealers, req), viewer), whole: project(settlement, viewer), dealers, whose: whoseHeader(viewer), data };
 }
 
-const headOf = (view: SettlementView) => ({
+export const headOf = (view: SettlementView) => ({
   month: view.month,
   status: view.status,
   ...(view.confirmedAt ? { confirmedAt: view.confirmedAt } : {}),
   role: view.role,
 });
 
-/** 정산 내역의 JSON 몸통 — 가린 결과(`SettlementView`)에서만 만든다 */
-export function viewJson(view: SettlementView, narrowed = false, whole = view) {
+/** 정산 내역의 줄과 합계 — 가린 결과(`SettlementView`)에서만 만든다 */
+export function tableOf(view: SettlementView, narrowed: boolean) {
   return {
     ...headOf(view),
     focus: focusOf(view.role),
@@ -90,6 +102,13 @@ export function viewJson(view: SettlementView, narrowed = false, whole = view) {
     rows: view.rows.map((row) => ({ ...row, basis: basisSentence(row, view.role), steps: basisSteps(row, view.role) })),
     totals: view.totals,
     total: totalOf(view, narrowed),
+  };
+}
+
+/** 정산 내역의 JSON 몸통 */
+export function viewJson(view: SettlementView, narrowed = false, whole = view) {
+  return {
+    ...tableOf(view, narrowed),
     options: optionsOf(whole),
     // 알림은 그 달 전체의 소식이다. 찾은 줄이 없다고 「처방이 없습니다」라고 하지 않는다
     notification: notificationText(whole),

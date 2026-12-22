@@ -53,6 +53,8 @@ export async function transaction<T>(pool: Pool, begin: typeof SNAPSHOT | typeof
     return result;
   } catch (error) {
     lost = await client.query('ROLLBACK').then(() => undefined, (e: Error) => e);
+    // 확정한 달을 지키는 트리거가 거절한 것이다(restrict_violation). 앞에서 먼저 보지만, 지나쳐 와도 DB 의 글을 내보내지 않는다
+    if (error instanceof DatabaseError && error.code === '23001') throw new AppError('month_confirmed', error.table);
     // 끊겼거나 서버가 내려가거나 시간이 넘은 것(57)은 자료 잘못이 아니다
     if (!(error instanceof AppError) && (lost || (error instanceof DatabaseError && error.code?.startsWith('57')))) throw new AppError('data_unavailable', reasonOf(error as Error));
     throw error;

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { AppError, type ErrorCode } from '../src/domain/errors.ts';
-import { addPrescription, applyRate, confirmMonth, isMonth, settleMonth } from '../src/domain/settle.ts';
+import { applyRate, confirmMonth, isMonth, putPrescription, settleMonth } from '../src/domain/settle.ts';
 import { MONTH, oneDealer, rx, smallData } from './fixtures.ts';
 
 const throwsCode = (fn: () => unknown, code: ErrorCode) => assert.throws(fn, (e) => e instanceof AppError && e.code === code);
@@ -73,6 +73,27 @@ test('금액이 정수가 아니거나 범위를 벗어나면 멈춘다', () => 
   for (const rate of [-1, 0.5, 10_001]) throwsCode(() => applyRate(1, rate), 'data_invalid');
 });
 
+/** 딜러 여럿이 한 제약사에 저마다 이 금액을 처방한 자료 */
+const manyDealers = (...amounts: number[]) => {
+  const data = oneDealer();
+  data.dealers = amounts.map((_, i) => ({ id: `d-${i}`, name: `딜러${i}`, kind: 'employee', rates: { 'p-a': 3000 } }));
+  data.prescriptions = amounts.map((amount, i) => rx(`r${i}`, `d-${i}`, 'p-a', '하늘의원', amount));
+  return data;
+};
+
+test('한 줄의 상한은 회사 전체 합계에 걸리지 않는다', () => {
+  // 1,000억 × 45% = 450억, × 30% = 300억 / 1원 × 45% = 0.45 → 0
+  const { rows } = settleMonth(manyDealers(100_000_000_000, 1), MONTH);
+  assert.deepEqual(rows.map((r) => [r.prescriptionAmount, r.thresholdMet, r.received, r.payout]), [[100_000_000_000, true, 45_000_000_000, 30_000_000_000], [1, true, 0, 0]]);
+});
+
+test('회사 전체 합계가 정확히 셀 수 있는 정수를 넘으면 근삿값으로 견주지 않고 멈춘다', () => {
+  // 2^53 − 1 = 9,007,199,254,740,991 = 1,000억 × 90,071 + 99,254,740,991
+  const full = [...Array<number>(90_071).fill(100_000_000_000), 99_254_740_991];
+  throwsCode(() => settleMonth(manyDealers(...full, 1), MONTH), 'amount_out_of_range');
+  assert.equal(settleMonth(manyDealers(...full), MONTH).rows.length, 90_072);
+});
+
 test('딜러 율이 없거나 받는 율보다 크면 멈추고, 같으면 회사 수익이 0원이다', () => {
   const data = oneDealer(1_000_001);
   data.dealers[0]!.rates = {};
@@ -114,9 +135,9 @@ test('확정한 뒤에는 처방·율·기준·이름이 바뀌어도 금액이 
 test('이미 확정한 달은 다시 확정하거나 처방을 더할 수 없고, 다른 달은 된다', () => {
   const confirmed = confirmMonth(smallData(), MONTH, AT);
   throwsCode(() => confirmMonth(confirmed, MONTH, AT), 'month_confirmed');
-  throwsCode(() => addPrescription(confirmed, rx('r9', 'd-x1', 'p-a', '하늘의원', 1)), 'month_confirmed');
-  assert.equal(addPrescription(confirmed, rx('r9', 'd-x1', 'p-a', '하늘의원', 1, { month: '2026-12' })).prescriptions.length, 5);
-  const december = addPrescription(confirmed, rx('r9', 'd-x1', 'p-a', '하늘의원', 1, { month: '2026-12' }));
+  throwsCode(() => putPrescription(confirmed, rx('r9', 'd-x1', 'p-a', '하늘의원', 1)), 'month_confirmed');
+  assert.equal(putPrescription(confirmed, rx('r9', 'd-x1', 'p-a', '하늘의원', 1, { month: '2026-12' })).prescriptions.length, 5);
+  const december = putPrescription(confirmed, rx('r9', 'd-x1', 'p-a', '하늘의원', 1, { month: '2026-12' }));
   assert.equal(confirmMonth(december, '2026-12', AT).confirmed['2026-12']?.status, 'confirmed');
 });
 
@@ -156,7 +177,7 @@ test('거래처가 빠지거나 빈 글자인 처방은 정산하지도 더하�
   for (const hospital of ['', ' ', undefined, null, 7]) {
     const data = oneDealer(1_000_001);
     const bad = { ...data.prescriptions[0]!, id: 'r9', hospital: hospital as string };
-    assert.throws(() => addPrescription(data, bad), { code: 'data_invalid' }, `더하기 ${hospital}`);
+    assert.throws(() => putPrescription(data, bad), { code: 'data_invalid' }, `더하기 ${hospital}`);
     data.prescriptions.push(bad);
     assert.throws(() => settleMonth(data, MONTH), { code: 'data_invalid' }, `정산 ${hospital}`);
   }
@@ -168,4 +189,43 @@ test('확인 여부가 참·거짓이 아니면 멈춘다', () => {
     Object.assign(data.prescriptions[0]!, { verified: bad });
     throwsCode(() => settleMonth(data, MONTH), 'data_invalid');
   }
+});
+
+test('처방 받기: 새 ID 면 더하고 있는 ID 면 바꾼다. 넘긴 자료는 그대로다', () => {
+  const data = smallData();
+  const before = JSON.stringify(data);
+  const added = putPrescription(data, rx('r9', 'd-x2', 'p-a', '새약국', 7));
+  assert.deepEqual(added.prescriptions.map((p) => p.id), ['r1', 'r2', 'r3', 'r4', 'r9']);
+  const changed = putPrescription(data, rx('r1', 'd-x1', 'p-a', '하늘의원', 600_011));
+  assert.deepEqual(Object.fromEntries(changed.prescriptions.map((p) => [p.id, p.amount])), { r1: 600_011, r2: 400_003, r3: 500_000, r4: 999_999 });
+  assert.equal(changed.prescriptions.length, 4);
+  assert.equal(JSON.stringify(data), before);
+});
+
+test('처방 받기: 정산을 멈추게 할 처방은 확인 여부와 상관없이 받지 않는다', () => {
+  for (const verified of [true, false]) {
+    throwsCode(() => putPrescription(smallData(), rx('r9', 'd-x9', 'p-a', '하늘의원', 1, { verified })), 'dealer_invalid');
+    throwsCode(() => putPrescription(smallData(), rx('r9', 'd-x1', 'p-z', '하늘의원', 1, { verified })), 'pharma_invalid');
+    // 임꺽정은 베타약품의 율이 없다
+    throwsCode(() => putPrescription(smallData(), rx('r9', 'd-x2', 'p-b', '하늘의원', 1, { verified })), 'pair_invalid');
+    // 줄 율이 받는 율보다 크다. 같으면 된다
+    const data = smallData();
+    data.dealers[1]!.rates = { 'p-a': 4501 };
+    throwsCode(() => putPrescription(data, rx('r9', 'd-x2', 'p-a', '하늘의원', 1, { verified })), 'pair_invalid');
+    data.dealers[1]!.rates = { 'p-a': 4500 };
+    assert.equal(putPrescription(data, rx('r9', 'd-x2', 'p-a', '하늘의원', 1, { verified })).prescriptions.length, 5);
+  }
+  for (const amount of [-1, 0.5, 100_000_000_001]) throwsCode(() => putPrescription(smallData(), rx('r9', 'd-x1', 'p-a', '하늘의원', amount)), 'amount_out_of_range');
+});
+
+test('처방 받기: 딜러와 제약사 한 줄의 합이 상한을 넘게 하면 받지 않는다. 확인한 처방만 세고 바꾸기 전 금액은 뺀다', () => {
+  // 홍길동·알파제약의 확인된 처방은 r1 600,001 하나다. 남은 자리는 99,999,399,999
+  const put = (id: string, amount: number, over = {}) => putPrescription(smallData(), rx(id, 'd-x1', 'p-a', '하늘의원', amount, over));
+  throwsCode(() => put('r9', 99_999_400_000), 'line_out_of_range');
+  assert.equal(settleMonth(put('r9', 99_999_399_999), MONTH).rows[2]?.prescriptionAmount, 100_000_000_000);
+  assert.equal(put('r9', 100_000_000_000, { verified: false }).prescriptions.length, 5);
+  assert.equal(put('r1', 100_000_000_000).prescriptions.length, 4);
+  // 다른 줄(베타약품 500,000)과는 더하지 않는다
+  throwsCode(() => putPrescription(smallData(), rx('r9', 'd-x1', 'p-b', '하늘의원', 99_999_500_001)), 'line_out_of_range');
+  assert.equal(putPrescription(smallData(), rx('r9', 'd-x1', 'p-b', '하늘의원', 99_999_500_000)).prescriptions.length, 5);
 });

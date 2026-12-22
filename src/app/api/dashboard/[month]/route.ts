@@ -5,5 +5,5 @@ import { headersOf } from '../../../../server/viewer.ts';
 
 export async function GET(request: Request, ctx: RouteContext<'/api/dashboard/[month]'>) {
   const { month } = await ctx.params;
-  return respond(request, (account, log) => getDashboard({ month, headers: headersOf(account) }, loadMonth, log));
+  return respond(request, 'readSettlement', (account, log) => getDashboard({ month, headers: headersOf(account) }, loadMonth, log));
 }

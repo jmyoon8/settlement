@@ -3,7 +3,9 @@ import { test, type TestContext } from 'node:test';
 import { AxiosHeaders, type InternalAxiosRequestConfig } from 'axios';
 import { login, logout, myName } from '../src/lib/session-api.ts';
 import { api } from '../src/lib/api.ts';
-import { downloadSettlement, requestDashboard, requestSettlement } from '../src/lib/settlement-api.ts';
+import { requestDealer, requestDealers } from '../src/lib/dealers-api.ts';
+import { addPrescription, addPrescriptions, editPrescription, newRequestId, requestPrescriptions } from '../src/lib/prescription-api.ts';
+import { confirmSettlement, downloadSettlement, requestDashboard, requestMonths, requestSettlement } from '../src/lib/settlement-api.ts';
 import { dayText, monthText } from '../src/views/format.ts';
 
 const month = '2026-11';
@@ -216,4 +218,74 @@ test('갱신: 로그인과 로그아웃 요청은 갱신하지 않는다', async
 test('날짜: 확정한 날은 어느 나라 컴퓨터에서나 한국 날짜다', () => {
   assert.deepEqual([dayText('2026-12-13T14:59:59.999Z'), dayText('2026-12-13T15:00:00.000Z'), dayText('2026-12-31T15:00:00Z')], ['12월 13일', '12월 14일', '1월 1일']);
   assert.deepEqual([monthText('2026-11'), monthText('2026-01')], ['2026년 11월', '2026년 1월']);
+});
+
+const entryView = { role: 'prescriber', dealerId: '', month: '2026-12' } as const;
+const input = { dealerId: 'd-01', pharmaId: 'ph-nuri', hospital: '하늘의원', amount: 10, verified: true };
+const sentAs = (c: InternalAxiosRequestConfig | undefined) => [c?.method, c?.url, c?.data && JSON.parse(String(c.data)), c?.headers.get('content-type')];
+
+test('쓰기 요청: 정한 주소로 JSON 을 보내고, 입력 칸이 아닌 것은 보내지 않는다', async (t) => {
+  const saved = { ...input, id: 'x/1', version: 1 };
+  const sent = wire(t, (url) => (url.includes('/confirm') ? { viewer: 'owner', body: { month, status: 'confirmed' } } : { status: url.endsWith('12') ? 201 : 200, viewer: 'prescriber', body: { prescription: saved } }));
+  assert.deepEqual(await addPrescription(entryView, saved, 'key'), saved);
+  assert.deepEqual(await editPrescription(entryView, 'x/1', saved, 1), saved);
+  assert.deepEqual(await confirmSettlement(owner, 'seen'), { month, status: 'confirmed' });
+  assert.deepEqual(sent.map(sentAs), [
+    ['post', '/api/prescriptions/2026-12', { ...input, requestId: 'key' }, 'application/json'],
+    ['put', '/api/prescriptions/2026-12/x%2F1', { ...input, version: 1 }, 'application/json'],
+    ['post', '/api/settlements/2026-11/confirm', { version: 'seen' }, 'application/json'],
+  ]);
+});
+
+test('쓰기 요청: 여러 줄은 한 번에 보내고 줄마다의 답을 그대로 돌려준다. 같은 처방이 또 있으면 하나씩 넣기의 답에도 표시한다', async (t) => {
+  const saved = { ...input, id: 'x', version: 1 };
+  const results = [{ prescription: saved, duplicate: true }, { error: { code: 'pair_invalid', message: '정해진 문장' } }];
+  const sent = wire(t, (url) => ({ viewer: 'prescriber', ...(url.endsWith('/bulk') ? { status: 200, body: { results } } : { status: 201, body: { prescription: saved, duplicate: true } }) }));
+  assert.deepEqual(await addPrescriptions(entryView, [{ ...saved, requestId: 'a' }, { ...input, requestId: 'b' }]), results);
+  assert.deepEqual(await addPrescription(entryView, input, 'key'), { ...saved, duplicate: true });
+  assert.deepEqual(sentAs(sent[0]), ['post', '/api/prescriptions/2026-12/bulk', { items: [{ ...input, requestId: 'a' }, { ...input, requestId: 'b' }] }, 'application/json']);
+});
+
+test('쓰기 요청: 401 이면 한 번만 갱신하고 같은 본문을 한 번만 다시 보낸다. 끊기면 스스로 다시 보내지 않는다', async (t) => {
+  let fresh = false;
+  const sent = wire(t, (to) => {
+    if (to === REFRESH) fresh = true;
+    return to === REFRESH ? { status: 204 } : fresh ? { status: 201, viewer: 'prescriber', body: { prescription: { id: 'x' } } } : { status: 401 };
+  });
+  await addPrescription(entryView, input, 'key');
+  assert.deepEqual(urls(sent), ['/api/prescriptions/2026-12', REFRESH, '/api/prescriptions/2026-12']);
+  assert.deepEqual(sentAs(sent[2]), sentAs(sent[0]));
+  const cut = wire(t, () => null);
+  await assert.rejects(addPrescription(entryView, input, 'key'), { name: 'ApiError', code: '', message: '' });
+  assert.equal(cut.length, 1);
+});
+
+test('쓰기 요청: 거절하면 API 의 코드와 문장을 담아 던진다', async (t) => {
+  wire(t, () => ({ status: 409, body: { error: { code: 'prescription_changed', message: '정해진 문장' } } }));
+  await assert.rejects(editPrescription(entryView, 'x', input, 1), { name: 'ApiError', code: 'prescription_changed', message: '정해진 문장' });
+});
+
+test('달 목록과 처방 목록 요청: 지금 계정의 답만 쓴다', async (t) => {
+  let viewer = 'prescriber';
+  const sent = wire(t, () => ({ viewer, body: { months: [{ month, status: 'draft' }] } }));
+  assert.deepEqual(await requestMonths(entryView), [{ month, status: 'draft' }]);
+  await requestPrescriptions(entryView);
+  assert.deepEqual(urls(sent), ['/api/months', '/api/prescriptions/2026-12']);
+  viewer = 'owner';
+  await assert.rejects(requestMonths(entryView));
+});
+
+test('요청 번호: 부를 때마다 다른 UUID 다', () => {
+  const ids = Array.from({ length: 50 }, newRequestId);
+  assert.equal(new Set(ids).size, 50);
+  for (const id of ids) assert.match(id, /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+});
+
+test('딜러 API 의 요청: 달과 딜러를 주소에 싣고, 역할은 보내지 않는다', async (t) => {
+  const sent = wire(t, () => ({ viewer: 'viewer', body: { month } }));
+  const view = { role: 'viewer', dealerId: 'd-02', month, tab: 'dealers' } as const;
+  await requestDealers(view);
+  await requestDealer(view);
+  assert.deepEqual(sent.map((c) => c.url), ['/api/dealers/2026-11', '/api/dealers/2026-11/d-02']);
+  assert.ok(sent.every((c) => !JSON.stringify(c.headers).includes('role')));
 });

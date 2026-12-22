@@ -18,7 +18,8 @@
     "typecheck": "next typegen && tsc --noEmit",
     "check": "npm run typecheck && npm run lint && npm test",
     "db:setup": "node --env-file-if-exists=.env.local src/server/setup-cli.ts",
-    "confirm": "node --env-file-if-exists=.env.local src/server/confirm-cli.ts"
+    "confirm": "node --env-file-if-exists=.env.local src/server/confirm-cli.ts",
+    "minimum": "node --env-file-if-exists=.env.local src/server/minimum-cli.ts"
   },
   "devDependencies": {
     "@playwright/test": "^1.66.0",

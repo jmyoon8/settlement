@@ -1,10 +1,10 @@
 'use client';
 
 import type { ReactNode } from 'react';
+import { CloseButton } from '@/components/common/close-button';
 import { Money } from '@/components/common/money';
 import { COPY } from '@/components/copy';
 import { cellOf } from '@/components/settlement/cells';
-import { CloseButton } from '@/components/settlement/close-button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import type { Role } from '@/lib/routes';
 import type { Row, Settlement, Step } from '@/lib/settlement-api';

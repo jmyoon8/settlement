@@ -8,10 +8,13 @@ import { COPY, STATUS } from '@/components/copy';
 import { headerButton } from '@/components/styles';
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@/components/ui/popover';
 import { Skeleton } from '@/components/ui/skeleton';
-import { MONTHS, type View } from '@/lib/routes';
-import { requestDashboard, type Dashboard } from '@/lib/settlement-api';
+import type { View } from '@/lib/routes';
+import { requestDashboard, requestMonths, type Dashboard } from '@/lib/settlement-api';
 import { cn } from '@/lib/utils';
 import { monthText } from '@/views/format';
+
+/** 알림을 보이는 최근 달의 수 */
+const RECENT = 6;
 
 /** 알림함: 지금 역할이 받을 알림을 달별로 모은다. 금액은 API 가 그 역할에 맞춰 준 것이다 */
 export function NoticeBox({ role, dealerId }: Pick<View, 'role' | 'dealerId'>) {
@@ -37,9 +40,8 @@ function NoticeList({ role, dealerId }: Pick<View, 'role' | 'dealerId'>) {
   const [notices, setNotices] = useState<Dashboard[] | 'error' | null>(null);
   useEffect(() => {
     const ctrl = new AbortController();
-    Promise.all(
-      MONTHS.toReversed().map((month) => requestDashboard({ role, dealerId, month }, ctrl.signal)),
-    )
+    requestMonths({ role, dealerId }, ctrl.signal)
+      .then((months) => Promise.all(months.slice(0, RECENT).map(({ month }) => requestDashboard({ role, dealerId, month }, ctrl.signal))))
       .catch(() => 'error' as const)
       .then((result) => {
         if (!ctrl.signal.aborted) setNotices(result);
@@ -51,8 +53,8 @@ function NoticeList({ role, dealerId }: Pick<View, 'role' | 'dealerId'>) {
   if (!notices)
     return (
       <div aria-hidden="true" className="divide-y border-t">
-        {MONTHS.map((month) => (
-          <div key={month} className="flex h-12 items-center px-4">
+        {[1, 2].map((row) => (
+          <div key={row} className="flex h-12 items-center px-4">
             <Skeleton className="h-5 w-full" />
           </div>
         ))}

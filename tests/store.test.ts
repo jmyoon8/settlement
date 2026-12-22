@@ -27,8 +27,10 @@ test('저장소: DB 에서 읽은 두 달의 응답이 예시 자료 파일로 �
   const pool = await open(t, seed);
   for (const month of ['2026-10', '2026-11'])
     for (const headers of [as('owner'), as('accountant'), as('viewer'), as('dealer', 'd-02')])
-      for (const format of ['json', 'csv']) assert.deepEqual(await getSettlement({ month, headers, format }, (m) => loadMonth(m, pool)), await getSettlement({ month, headers, format }, () => seed), `${month} ${headers['x-role']} ${format}`);
+      for (const format of ['json', 'csv']) assert.deepEqual(plain(await getSettlement({ month, headers, format }, (m) => loadMonth(m, pool))), plain(await getSettlement({ month, headers, format }, () => seed)), `${month} ${headers['x-role']} ${format}`);
 });
+/** 판은 읽은 자료의 지문이다. 파일은 두 달을 함께 담고 있어 DB 에서 한 달만 읽은 것과 다르다 */
+const plain = (res: { body: string }) => ({ ...res, body: res.body.replace(/,"version":"[^"]+"/, '') });
 
 test('저장소: 물은 달의 처방만 읽고, 확정한 달이면 사본과 명단만 읽는다', async (t) => {
   const data = smallData();

@@ -1,4 +1,4 @@
-import { answer, send } from '../../../../server/answer.ts';
+import { answer, checkOrigin, send } from '../../../../server/answer.ts';
 import { renewLogin } from '../../../../server/logins.ts';
 import { cookiesOf, tokenIn } from '../../../../server/session.ts';
 
@@ -6,6 +6,7 @@ import { cookiesOf, tokenIn } from '../../../../server/session.ts';
 export const POST = (request: Request) =>
   send(async (log) => {
     const out = await answer(log, async () => {
+      checkOrigin(request);
       const cookies = cookiesOf(await renewLogin(tokenIn(request.headers.get('cookie'), 'refresh')));
       return { status: 204, headers: { 'cache-control': 'no-store' }, body: '', cookies };
     });

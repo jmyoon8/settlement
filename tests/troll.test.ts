@@ -54,7 +54,7 @@ test('트롤: 이상한 로그인 본문은 모두 401 이고 쿠키가 없다',
   const bodies = ['', '[]', '"owner"', '1', 'true', '{', '\u0000', '{"id":"__proto__","password":"x"}', '{"id":"constructor","password":"constructor"}', '{"id":" owner","password":"owner1234"}', '{"id":"OWNER","password":"owner1234"}',
     '{"id":"owner","password":"owner1234 "}', '{"id":{"$ne":null},"password":{"$ne":null}}', `{"id":"owner","password":"${'x'.repeat(1_000_000)}"}`, '{"id":"owner","password":"owner1234","id":"dealer1"}'];
   for (const body of bodies) {
-    const res = await POST(new Request('http://localhost/api/session', { method: 'POST', body }));
+    const res = await POST(new Request('http://localhost/api/session', { method: 'POST', headers: { 'content-type': 'application/json' }, body }));
     assert.equal(res.status, 401, body.slice(0, 60));
     assert.equal(res.headers.get('set-cookie'), null);
   }
@@ -85,7 +85,8 @@ test('트롤: 이름에 태그나 수식을 넣어도 CSV 는 글자로만 나�
 });
 
 test('트롤: 같은 요청을 한꺼번에 많이 보내도 역할이 섞이지 않는다', async () => {
-  const jobs = Array.from({ length: 130 }, (_, i) => ACCOUNTS[i % ACCOUNTS.length]!);
+  const viewers = ACCOUNTS.filter((a) => a.role !== 'prescriber');
+  const jobs = Array.from({ length: 130 }, (_, i) => viewers[i % viewers.length]!);
   const bodies = await Promise.all(jobs.map(async (a) => (await ask('2026-11', '', a.id)).json()));
   bodies.forEach((body, i) => {
     const { role, dealerId } = jobs[i]!;

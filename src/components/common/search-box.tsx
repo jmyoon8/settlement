@@ -3,11 +3,11 @@
 import { Autocomplete } from '@base-ui/react/autocomplete';
 import { SearchIcon } from 'lucide-react';
 import { COPY } from '@/components/copy';
-import type { Role } from '@/lib/routes';
+import type { AccountRole } from '@/lib/routes';
 import { suggest, type Name, type Suggestion } from '@/lib/suggest';
 
-/** 이름 검색. 치는 동안에는 맞는 이름만 아래에 보이고, 누르거나 Enter 로 골라야 찾는다. 글자를 다 지우면 검색을 푼다 */
-export function SearchBox({ role, cols, label, value, names, onType, onSearch }: { role: Role; cols: string; label: string; value: string; names: Name[]; onType: (typed: string | null) => void; onSearch: (q: string) => void }) {
+/** 이름 검색의 모양. 치는 동안에는 맞는 이름만 아래에 보이고, 누르거나 Enter 로 골라야 찾는다. 글자를 다 지우면 검색을 푼다 */
+export function SearchBox({ role, cols, label, value, names, onType, onSearch }: { role: AccountRole; cols: string; label: string; value: string; names: Name[]; onType: (typed: string | null) => void; onSearch: (q: string) => void }) {
   const items = suggest(value, names);
   return (
     // 맞는 이름은 suggest 가 이미 골랐다(첫소리와 덜 친 글자까지 본다)

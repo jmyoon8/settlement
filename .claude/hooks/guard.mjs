@@ -24,5 +24,8 @@ const commit = new RegExp(`${at}git\\s+commit\\b`).exec(command);
 const before = command.slice(0, commit?.index ?? 0);
 if (commit && new RegExp(`${at}(?:python3?|node|npm|npx|sed\\s+-i)\\b`).test(before) && /[;\n]/.test(command.slice(0, commit.index + commit[0].length)))
   deny('검사나 스크립트가 실패해도 커밋이 돌 수 있어요. && 로만 잇거나, 결과를 본 뒤 다른 호출로 커밋하세요.');
+// Read 도구의 .env 금지를 셸의 cat 으로 지나친 일이 있었다. node --env-file 처럼 값을 찍지 않는 것은 지나간다
+if (new RegExp(`(?:${at}|\\|\\s*)(?:(?:cat|head|tail|less|more|type|Get-Content|gc|git\\s+show)\\s(?:[^\\n;|&>]*[\\s/\\\\"':])?|(?:sed|awk|grep|rg)\\s[^\\n;|&>]*[\\s/\\\\])\\.env(?:\\.[\\w-]+)*(?:[\\s"';|&)]|$)`, 'i').test(command))
+  deny('.env 파일은 셸로도 읽지 않아요. 예시 파일도 같아요. 고칠 것이 있으면 사용자에게 줄을 알려 주세요.');
 if (new RegExp(`${at}(?:rm|Remove-Item)\\s[^\\n;|&]*[\\s/\\\\"']\\.git(?:[\\s/\\\\"']|$)`, 'i').test(command))
   deny('.git 에 작업 기록이 있어요. 지우지 마세요.');
