@@ -183,6 +183,18 @@ Docker와 `npm run db:setup` 모두 첫 설정 때 기본 계정 14개를 `demo_
 | 로그인 시 키 길이 오류 | `JWT_SECRET=`을 비워 두거나 위 명령으로 만든 키를 넣고 서버를 재시작합니다. |
 | 3000번 포트 사용 중 | 기존 서버를 종료하거나 `npm run dev -- -p 3001`로 실행한 뒤 [3001번 로그인 화면](http://localhost:3001/login)을 엽니다. |
 
+### Docker 초기화 검사
+
+[GitHub Actions의 CI](https://github.com/jmyoon8/settlement/actions/workflows/ci.yml)에서 실행 기록을 열고 **docker** 작업을 선택하세요. PR과 master 푸시마다 독립된 빈 DB로 시작합니다. 제약사, 딜러, 요율, 처방, 확정 내역을 원본과 대조하고 14개 계정의 로그인과 대표의 월별 정산 건수, 11월 합계를 검사합니다. 초기화를 한 번 더 실행한 뒤 같은 검사를 반복합니다.
+
+로컬에서도 Docker로 앱을 실행한 상태에서 아래 명령으로 검사할 수 있습니다. 초기 예시 데이터 기준이므로 직접 수정한 DB에서는 실패할 수 있습니다. 검사 중 체험 계정으로 로그인하고 로그아웃합니다.
+
+```bash
+docker compose exec -T app node --input-type=module < tests/docker-smoke.mjs
+```
+
+PowerShell에서는 `Get-Content -Raw -Encoding utf8 tests/docker-smoke.mjs | docker compose exec -T app node --input-type=module`을 실행하세요.
+
 ### 검증 명령
 
 ```bash

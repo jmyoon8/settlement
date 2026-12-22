@@ -44,15 +44,20 @@ jobs:
   docker:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    env:
+      COMPOSE_PROJECT_NAME: settlement-ci-${{ github.run_id }}-${{ github.run_attempt }}
     steps:
       - uses: actions/checkout@v7
       - run: docker compose up --build --detach
-      - name: 로그인해서 정산이 나오는지 보기
+      - name: 새 DB의 예시 데이터와 전체 체험 계정, 월별 정산 검증
         run: |
           curl --retry 30 --retry-delay 2 --retry-all-errors -fsS -o /dev/null http://localhost:3000/login
-          curl -fsS -c cookie.txt -H 'content-type: application/json' -d '{"id":"owner","password":"owner1234"}' http://localhost:3000/api/session
-          # 쿠키가 https 전용이어도 확인할 수 있게 직접 싣는다
-          access=$(awk '$6 == "settlement_access" { print $7 }' cookie.txt)
-          curl -fsS -H "cookie: settlement_access=$access" http://localhost:3000/api/settlements/2026-11 | grep -q '"rows"'
+          docker compose exec -T app node --input-type=module < tests/docker-smoke.mjs
+      - name: 초기화를 다시 실행해도 데이터와 로그인이 유지되는지 검증
+        run: |
+          docker compose exec -T app npm run db:setup
+          docker compose exec -T app node --input-type=module < tests/docker-smoke.mjs
       - if: failure()
         run: docker compose logs
+      - if: always()
+        run: docker compose down --volumes
